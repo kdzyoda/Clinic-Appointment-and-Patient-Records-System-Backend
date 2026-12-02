@@ -1,0 +1,54 @@
+# ==============================================
+# CLINIC APPOINTMENT AND PATIENT RECORDS SYSTEM
+# SECURITY-ORIENTED GIT EXCLUSIONS
+# ==============================================
+
+# Dependencies
+**/node_modules/
+
+# Build and testing artifacts
+**/dist/
+**/coverage/
+**/*.tsbuildinfo
+**/.cache/
+
+# Environment variables and credentials
+**/.env
+**/.env.*
+!**/.env.example
+
+# Package registry credentials
+**/.npmrc
+
+# Private keys and signing certificates
+*.pem
+*.key
+*.pfx
+*.p12
+*.jks
+
+# Database backups and exports
+*.dump
+*.backup
+*.sql.gz
+**/backups/
+**/database-exports/
+
+# Confidential clinical documents
+**/storage/
+**/uploads/
+**/private/
+**/generated-prescriptions/
+
+# Application logs
+*.log
+**/logs/
+
+# IDE configurations
+.vscode/
+.idea/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini
