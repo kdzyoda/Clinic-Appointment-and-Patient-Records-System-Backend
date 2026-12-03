@@ -1,0 +1,353 @@
+erDiagram
+    direction LR
+
+    %% ==================================================
+    %% CLINIC APPOINTMENT AND PATIENT RECORDS SYSTEM
+    %% VERSION 2.1.0 - SECURITY-HARDENED ERD
+    %% 18 PHYSICAL TABLES
+    %% 6 LOGICAL POSTGRESQL SCHEMAS
+    %% ==================================================
+
+    %% COLOR CLASS DEFINITIONS
+
+    classDef identity fill:#A0C4FB,stroke:#6A8BBF,color:#14315E
+    classDef operations fill:#B3E65F,stroke:#84AC43,color:#2F440B
+    classDef clinical fill:#B8ACFB,stroke:#7D6DD4,color:#231266
+    classDef documents fill:#FFE86D,stroke:#CBB333,color:#574900
+    classDef accountability fill:#FFB575,stroke:#CA7933,color:#542700
+
+    %% ==================================================
+    %% SCHEMA 01: IAM
+    %% IDENTITY AND ACCESS MANAGEMENT
+    %% 6 TABLES
+    %% ==================================================
+
+    ROLES {
+        integer role_id PK
+        varchar name UK "Fixed system role"
+        text description
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    USERS {
+        integer user_id PK
+        integer role_id FK "Controlled role assignment"
+        varchar first_name
+        varchar last_name
+        varchar email UK
+        varchar password_hash "Argon2id hash"
+        boolean is_active
+        timestamptz last_login_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    PERMISSIONS {
+        integer permission_id PK
+        varchar code UK "Fixed permission code"
+        text description
+        timestamptz created_at
+    }
+
+    ROLE_PERMISSIONS {
+        integer role_id PK, FK
+        integer permission_id PK, FK
+        timestamptz created_at
+    }
+
+    REFRESH_SESSIONS {
+        uuid session_id PK
+        uuid session_family_id
+        integer user_id FK
+        varchar refresh_token_hash UK "SHA-256 hash"
+        inet ip_address
+        text user_agent
+        timestamptz expires_at
+        timestamptz family_expires_at "Absolute session expiry"
+        timestamptz mfa_verified_at "Successful MFA verification"
+        timestamptz last_used_at
+        timestamptz revoked_at
+        varchar revocation_reason
+        timestamptz created_at
+    }
+
+    MFA_CREDENTIALS {
+        integer mfa_id PK
+        integer user_id FK, UK
+        text secret_encrypted "AES-256-GCM"
+        jsonb recovery_code_hashes "Hashed single-use codes"
+        bigint last_used_time_step "TOTP replay prevention"
+        boolean is_enabled
+        timestamptz verified_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    %% ==================================================
+    %% SCHEMA 02: CLINIC
+    %% CLINIC OPERATIONS
+    %% 6 TABLES
+    %% ==================================================
+
+    SPECIALTIES {
+        integer specialty_id PK
+        varchar name UK
+        text description
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    DOCTORS {
+        integer doctor_id PK
+        integer user_id FK, UK "Doctor-role account only"
+        integer specialty_id FK
+        varchar license_number UK
+        varchar phone "Sensitive access-controlled"
+        boolean is_active
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    DOCTOR_SCHEDULES {
+        integer schedule_id PK
+        integer doctor_id FK
+        smallint day_of_week "ISO weekday 1-7"
+        time start_time
+        time end_time
+        boolean is_available
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    PATIENTS {
+        integer patient_id PK
+        varchar patient_number UK
+        varchar first_name "Protected personal data"
+        varchar last_name "Protected personal data"
+        date date_of_birth "Protected personal data"
+        varchar gender "Protected personal data"
+        text phone "AES-256-GCM encrypted"
+        text address "AES-256-GCM encrypted"
+        timestamptz deleted_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    APPOINTMENT_STATUSES {
+        smallint status_id PK
+        varchar code UK "Fixed status code"
+        varchar name
+        text description
+        timestamptz created_at
+    }
+
+    APPOINTMENTS {
+        integer appointment_id PK "Composite UQ A"
+        integer patient_id FK
+        integer doctor_id FK "Composite UQ A"
+        smallint status_id FK "Controlled transition"
+        integer created_by FK "Authenticated actor"
+        timestamptz scheduled_at "30-minute slot"
+        text reason "AES-256-GCM encrypted"
+        text notes "AES-256-GCM encrypted"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    %% ==================================================
+    %% SCHEMA 03: CLINICAL
+    %% CONFIDENTIAL CLINICAL RECORDS
+    %% 2 TABLES
+    %% ==================================================
+
+    MEDICAL_RECORDS {
+        integer medical_record_id PK
+        integer appointment_id FK, UK "Composite FK A"
+        integer author_doctor_id FK "Composite FK A"
+        text diagnosis "AES-256-GCM encrypted"
+        text treatment "AES-256-GCM encrypted"
+        text notes "AES-256-GCM encrypted"
+        timestamptz finalized_at "Locks clinical record"
+        timestamptz deleted_at "Draft records only"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    PRESCRIPTIONS {
+        integer prescription_id PK
+        integer medical_record_id FK
+        text medication_name "AES-256-GCM encrypted"
+        text dosage "AES-256-GCM encrypted"
+        text frequency "AES-256-GCM encrypted"
+        text duration "AES-256-GCM encrypted"
+        text instructions "AES-256-GCM encrypted"
+        timestamptz deleted_at "Draft records only"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    %% ==================================================
+    %% SCHEMA 04: DOCUMENTS
+    %% DIGITAL PRESCRIPTION DOCUMENT MANAGEMENT
+    %% 2 TABLES
+    %% ==================================================
+
+    DOCTOR_CERTIFICATES {
+        integer certificate_id PK
+        integer doctor_id FK "Certificate owner"
+        varchar serial_number
+        text issuer
+        text subject_dn
+        varchar fingerprint_sha256 UK
+        text public_certificate "Public X.509 certificate only"
+        timestamptz valid_from
+        timestamptz valid_until
+        timestamptz revoked_at
+        timestamptz created_at
+    }
+
+    PRESCRIPTION_DOCUMENTS {
+        uuid document_id PK
+        integer medical_record_id FK "Composite UQ B"
+        integer certificate_id FK "Nullable until signed"
+        varchar document_number UK
+        integer version "Composite UQ B"
+        text storage_key "Private versioned storage"
+        varchar content_hash "SHA-256 document digest"
+        varchar document_status "Draft signed or voided"
+        timestamptz signed_at "Signed content immutable"
+        timestamptz voided_at
+        timestamptz created_at
+    }
+
+    %% ==================================================
+    %% SCHEMA 05: AUDIT
+    %% ACCOUNTABILITY AND ACTIVITY HISTORY
+    %% 2 TABLES
+    %% ==================================================
+
+    AUDIT_LOGS {
+        bigint audit_id PK
+        integer actor_user_id FK "Nullable for system events"
+        uuid request_id
+        varchar action
+        varchar entity_type
+        varchar entity_id
+        varchar outcome
+        inet ip_address
+        text user_agent
+        jsonb metadata "Sanitized metadata only"
+        timestamptz created_at "Append-only record"
+    }
+
+    APPOINTMENT_STATUS_HISTORY {
+        bigint history_id PK
+        integer appointment_id FK
+        smallint previous_status_id FK "Nullable for initial booking"
+        smallint new_status_id FK
+        integer changed_by FK "Authenticated actor"
+        text change_reason "Nonclinical information only"
+        timestamptz changed_at "Append-only record"
+    }
+
+    %% ==================================================
+    %% SCHEMA 06: ANALYTICS
+    %% RESTRICTED AGGREGATE VIEWS ONLY
+    %% NOT INCLUDED IN THE 18-TABLE COUNT
+    %%
+    %% v_daily_appointments
+    %% v_monthly_appointments
+    %% v_appointment_status_summary
+    %% v_doctor_workload
+    %% v_specialty_demand
+    %% v_patient_registration_trends
+    %% v_security_events_summary
+    %% ==================================================
+
+    %% ==================================================
+    %% IDENTITY AND ACCESS RELATIONSHIPS
+    %% ==================================================
+
+    ROLES ||--o{ USERS : assigns
+    ROLES ||--o{ ROLE_PERMISSIONS : grants
+    PERMISSIONS ||--o{ ROLE_PERMISSIONS : defines
+
+    USERS ||--o{ REFRESH_SESSIONS : authenticates
+    USERS ||--o| MFA_CREDENTIALS : secures
+    USERS ||--o| DOCTORS : owns
+    USERS ||--o{ APPOINTMENTS : creates
+    USERS ||--o{ APPOINTMENT_STATUS_HISTORY : changes
+    USERS o|--o{ AUDIT_LOGS : generates
+
+    %% ==================================================
+    %% CLINIC OPERATIONS RELATIONSHIPS
+    %% ==================================================
+
+    SPECIALTIES ||--o{ DOCTORS : classifies
+    DOCTORS ||--o{ DOCTOR_SCHEDULES : defines
+    DOCTORS ||--o{ APPOINTMENTS : attends
+    PATIENTS ||--o{ APPOINTMENTS : books
+
+    APPOINTMENT_STATUSES ||--o{ APPOINTMENTS : determines
+    APPOINTMENTS ||--o{ APPOINTMENT_STATUS_HISTORY : tracks
+    APPOINTMENT_STATUSES o|--o{ APPOINTMENT_STATUS_HISTORY : previous
+    APPOINTMENT_STATUSES ||--o{ APPOINTMENT_STATUS_HISTORY : next
+
+    %% ==================================================
+    %% CLINICAL RECORD RELATIONSHIPS
+    %% ==================================================
+
+    APPOINTMENTS ||--o| MEDICAL_RECORDS : documents
+    DOCTORS ||--o{ MEDICAL_RECORDS : authors
+    MEDICAL_RECORDS ||--o{ PRESCRIPTIONS : contains
+
+    %% ==================================================
+    %% DIGITAL DOCUMENT RELATIONSHIPS
+    %% ==================================================
+
+    DOCTORS ||--o{ DOCTOR_CERTIFICATES : registers
+    MEDICAL_RECORDS ||--o{ PRESCRIPTION_DOCUMENTS : generates
+    DOCTOR_CERTIFICATES o|--o{ PRESCRIPTION_DOCUMENTS : signs
+
+    %% ==================================================
+    %% ADDITIONAL DATABASE ENFORCEMENT REQUIREMENTS
+    %%
+    %% COMPOSITE UQ A:
+    %% APPOINTMENTS (appointment_id, doctor_id)
+    %%
+    %% COMPOSITE FK A:
+    %% MEDICAL_RECORDS (appointment_id, author_doctor_id)
+    %% REFERENCES APPOINTMENTS (appointment_id, doctor_id)
+    %%
+    %% COMPOSITE UQ B:
+    %% PRESCRIPTION_DOCUMENTS (medical_record_id, version)
+    %%
+    %% ROLE_PERMISSIONS:
+    %% Composite PK (role_id, permission_id)
+    %%
+    %% REQUIRED SECURITY POLICIES:
+    %% Restricted database privileges
+    %% PostgreSQL Row-Level Security
+    %% FORCE ROW LEVEL SECURITY
+    %% Runtime accounts without BYPASSRLS
+    %% Controlled role and permission assignments
+    %% Transaction-scoped identity context
+    %% Doctor resource ownership validation
+    %% Appointment state transition enforcement
+    %% Doctor and patient double-booking prevention
+    %% Doctor schedule overlap prevention
+    %% Finalized clinical record protection
+    %% Certificate ownership validation
+    %% Signed document immutability
+    %% Append-only audit and appointment history
+    %% Restricted aggregate analytics
+    %% ==================================================
+
+    %% APPLY ENTITY COLOR CLASSES
+
+    class ROLES,USERS,PERMISSIONS,ROLE_PERMISSIONS,REFRESH_SESSIONS,MFA_CREDENTIALS identity
+    class SPECIALTIES,DOCTORS,DOCTOR_SCHEDULES,PATIENTS,APPOINTMENT_STATUSES,APPOINTMENTS operations
+    class MEDICAL_RECORDS,PRESCRIPTIONS clinical
+    class DOCTOR_CERTIFICATES,PRESCRIPTION_DOCUMENTS documents
+    class AUDIT_LOGS,APPOINTMENT_STATUS_HISTORY accountability
