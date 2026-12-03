@@ -30,6 +30,8 @@ function createDatabaseOptions(
     password,
 
     ssl: false,
+    uuidExtension: 'pgcrypto',
+    installExtensions: false,
 
     // Prevent automatic database schema changes.
     synchronize: false,
