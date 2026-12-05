@@ -17,6 +17,9 @@ import { PatientService } from './patient.service';
 import { AppointmentController } from './appointment.controller';
 import { AppointmentService } from './appointment.service';
 
+import { AppointmentLifecycleController } from './appointment-lifecycle.controller';
+import { AppointmentLifecycleService } from './appointment-lifecycle.service';
+
 @Module({
   imports: [AuthModule, DatabaseModule, SecurityModule],
 
@@ -25,6 +28,7 @@ import { AppointmentService } from './appointment.service';
     DoctorDirectoryController,
     PatientController,
     AppointmentController,
+    AppointmentLifecycleController,
   ],
 
   providers: [
@@ -32,6 +36,7 @@ import { AppointmentService } from './appointment.service';
     DoctorDirectoryService,
     PatientService,
     AppointmentService,
+    AppointmentLifecycleService,
     RolesGuard,
   ],
 })
