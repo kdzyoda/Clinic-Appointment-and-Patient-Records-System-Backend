@@ -10,173 +10,255 @@ import {
   loadEnvironment,
 } from '../config/env.validation';
 
-interface PrivilegeSummary {
+interface ConnectionIdentity {
   username: string;
-  schema_privileges: number;
-  table_privileges: number;
-  sequence_privileges: number;
-  application_function_privileges: number;
-  extension_functions: number;
-  database_privileges: number;
+  database_name: string;
 }
 
-const protectedSchemas = ['iam', 'clinic', 'clinical', 'documents', 'audit'];
+interface PrivilegeRow {
+  privilege_key: string;
+}
 
-async function verifyRuntimeIsolation(
+const protectedSchemas = [
+  'iam',
+  'clinic',
+  'clinical',
+  'documents',
+  'audit',
+  'analytics',
+  'public',
+];
+
+const expectedAuthPrivileges = new Set<string>([
+  'schema:iam:USAGE',
+
+  'table:iam.users:SELECT',
+  'table:iam.roles:SELECT',
+  'table:iam.permissions:SELECT',
+  'table:iam.role_permissions:SELECT',
+
+  'column:iam.users.last_login_at:UPDATE',
+  'column:iam.users.updated_at:UPDATE',
+]);
+
+function expectedPrivileges(account: RuntimeAccount): Set<string> {
+  return account === 'AUTH'
+    ? new Set(expectedAuthPrivileges)
+    : new Set<string>();
+}
+
+async function verifyAccount(
   account: RuntimeAccount,
-  expectedUser: string,
+  expectedUsername: string,
   env: ReturnType<typeof loadEnvironment>,
 ): Promise<boolean> {
-  const dataSource = new DataSource(createRuntimeDatabaseOptions(account, env));
+  const source = new DataSource(createRuntimeDatabaseOptions(account, env));
 
   try {
-    await dataSource.initialize();
+    await source.initialize();
 
-    const rows: PrivilegeSummary[] = await dataSource.query(
-      `
+    const identityRows = await source.query<ConnectionIdentity[]>(`
       SELECT
         current_user AS username,
+        current_database() AS database_name
+    `);
 
-        (
-          SELECT COUNT(*)::integer
-          FROM pg_namespace n
-          WHERE n.nspname = ANY($1::text[])
-          AND (
-            has_schema_privilege(current_user, n.oid, 'USAGE')
-            OR has_schema_privilege(current_user, n.oid, 'CREATE')
-          )
-        ) AS schema_privileges,
+    const identity = identityRows[0];
 
-        (
-          SELECT COUNT(*)::integer
-          FROM pg_class c
-          JOIN pg_namespace n ON n.oid = c.relnamespace
-          WHERE n.nspname = ANY($1::text[])
-          AND c.relkind IN ('r', 'p', 'v', 'm')
-          AND (
-            has_table_privilege(current_user, c.oid, 'SELECT')
-            OR has_table_privilege(current_user, c.oid, 'INSERT')
-            OR has_table_privilege(current_user, c.oid, 'UPDATE')
-            OR has_table_privilege(current_user, c.oid, 'DELETE')
-            OR has_table_privilege(current_user, c.oid, 'TRUNCATE')
-            OR has_table_privilege(current_user, c.oid, 'REFERENCES')
-            OR has_table_privilege(current_user, c.oid, 'TRIGGER')
-          )
-        ) AS table_privileges,
+    if (
+      identity.username !== expectedUsername ||
+      identity.database_name !== 'clinic_db_dev'
+    ) {
+      console.error(`[FAIL] ${account}: connection identity mismatch`);
+      return false;
+    }
 
-        (
-          SELECT COUNT(*)::integer
-          FROM pg_class c
-          JOIN pg_namespace n ON n.oid = c.relnamespace
-          WHERE n.nspname = ANY($1::text[])
-          AND c.relkind = 'S'
-          AND (
-            has_sequence_privilege(current_user, c.oid, 'USAGE')
-            OR has_sequence_privilege(current_user, c.oid, 'SELECT')
-            OR has_sequence_privilege(current_user, c.oid, 'UPDATE')
-          )
-        ) AS sequence_privileges,
+    const rows = await source.query<PrivilegeRow[]>(
+      `
+      SELECT
+        'schema:' || n.nspname || ':' || p.privilege
+          AS privilege_key
+      FROM pg_namespace n
+      CROSS JOIN (
+        VALUES ('USAGE'), ('CREATE')
+      ) AS p(privilege)
+      WHERE n.nspname = ANY($1::text[])
+        AND has_schema_privilege(
+          current_user,
+          n.oid,
+          p.privilege
+        )
 
-        (
-          SELECT COUNT(*)::integer
-          FROM pg_proc p
-          JOIN pg_namespace n ON n.oid = p.pronamespace
-          WHERE n.nspname = ANY($1::text[])
-          AND NOT EXISTS (
-            SELECT 1
-            FROM pg_depend d
-            WHERE d.classid = 'pg_proc'::regclass
-            AND d.objid = p.oid
-            AND d.refclassid = 'pg_extension'::regclass
-            AND d.deptype = 'e'
-          )
-          AND has_function_privilege(
+      UNION ALL
+
+      SELECT
+        'table:' || n.nspname || '.' ||
+        c.relname || ':' || p.privilege
+      FROM pg_class c
+      JOIN pg_namespace n
+        ON n.oid = c.relnamespace
+      CROSS JOIN (
+        VALUES
+          ('SELECT'),
+          ('INSERT'),
+          ('UPDATE'),
+          ('DELETE'),
+          ('TRUNCATE'),
+          ('REFERENCES'),
+          ('TRIGGER'),
+          ('MAINTAIN')
+      ) AS p(privilege)
+      WHERE n.nspname = ANY($1::text[])
+        AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+        AND has_table_privilege(
+          current_user,
+          c.oid,
+          p.privilege
+        )
+
+      UNION ALL
+
+      SELECT
+        'column:' || n.nspname || '.' ||
+        c.relname || '.' || a.attname ||
+        ':' || p.privilege
+      FROM pg_attribute a
+      JOIN pg_class c
+        ON c.oid = a.attrelid
+      JOIN pg_namespace n
+        ON n.oid = c.relnamespace
+      CROSS JOIN (
+        VALUES
+          ('SELECT'),
+          ('INSERT'),
+          ('UPDATE'),
+          ('REFERENCES')
+      ) AS p(privilege)
+      WHERE n.nspname = ANY($1::text[])
+        AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+        AND a.attnum > 0
+        AND NOT a.attisdropped
+        AND has_column_privilege(
+          current_user,
+          c.oid,
+          a.attnum,
+          p.privilege
+        )
+        AND NOT has_table_privilege(
+          current_user,
+          c.oid,
+          p.privilege
+        )
+
+      UNION ALL
+
+      SELECT
+        'sequence:' || n.nspname || '.' ||
+        c.relname || ':' || p.privilege
+      FROM pg_class c
+      JOIN pg_namespace n
+        ON n.oid = c.relnamespace
+      CROSS JOIN (
+        VALUES ('USAGE'), ('SELECT'), ('UPDATE')
+      ) AS p(privilege)
+      WHERE n.nspname = ANY($1::text[])
+        AND c.relkind = 'S'
+        AND has_sequence_privilege(
+          current_user,
+          c.oid,
+          p.privilege
+        )
+
+      UNION ALL
+
+      SELECT
+        'function:' || n.nspname || '.' ||
+        f.proname || '(' ||
+        pg_get_function_identity_arguments(f.oid) ||
+        '):EXECUTE'
+      FROM pg_proc f
+      JOIN pg_namespace n
+        ON n.oid = f.pronamespace
+      WHERE n.nspname = ANY($1::text[])
+        AND has_function_privilege(
+          current_user,
+          f.oid,
+          'EXECUTE'
+        )
+        AND (
+          has_schema_privilege(
             current_user,
-            p.oid,
-            'EXECUTE'
+            n.oid,
+            'USAGE'
           )
-        ) AS application_function_privileges,
-
-        (
-          SELECT COUNT(*)::integer
-          FROM pg_proc p
-          JOIN pg_namespace n ON n.oid = p.pronamespace
-          WHERE n.nspname = ANY($1::text[])
-          AND EXISTS (
+          OR NOT EXISTS (
             SELECT 1
             FROM pg_depend d
+            JOIN pg_extension e
+              ON e.oid = d.refobjid
             WHERE d.classid = 'pg_proc'::regclass
-            AND d.objid = p.oid
-            AND d.refclassid = 'pg_extension'::regclass
-            AND d.deptype = 'e'
+              AND d.objid = f.oid
+              AND d.refclassid = 'pg_extension'::regclass
+              AND d.deptype = 'e'
+              AND e.extname = 'btree_gist'
+              AND n.nspname = 'clinic'
           )
-        ) AS extension_functions,
+        )
 
-        (
-          (
-            has_database_privilege(
-              current_user,
-              current_database(),
-              'CREATE'
-            )
-            OR has_database_privilege(
-              current_user,
-              current_database(),
-              'TEMP'
-            )
-          )::integer
-        ) AS database_privileges
+      UNION ALL
+
+      SELECT
+        'database:' || current_database() ||
+        ':' || p.privilege
+      FROM (
+        VALUES ('CREATE'), ('TEMP')
+      ) AS p(privilege)
+      WHERE has_database_privilege(
+        current_user,
+        current_database(),
+        p.privilege
+      )
+
+      ORDER BY privilege_key
       `,
       [protectedSchemas],
     );
 
-    const result = rows[0];
+    const actual = new Set(rows.map((row) => row.privilege_key));
 
-    if (!result || result.username !== expectedUser) {
-      throw new Error('Unexpected database connection identity.');
-    }
+    const expected = expectedPrivileges(account);
 
-    const checks = [
-      result.schema_privileges,
-      result.table_privileges,
-      result.sequence_privileges,
-      result.application_function_privileges,
-      result.database_privileges,
-    ];
-
-    const passed = checks.every((count) => Number(count) === 0);
-
-    console.log(`\nAccount: ${expectedUser}`);
-    console.log(
-      `Extension functions excluded from application checks: ${result.extension_functions}`,
+    const unexpected = [...actual].filter(
+      (privilege) => !expected.has(privilege),
     );
 
-    if (passed) {
-      console.log(`[PASS] ${expectedUser}: Runtime isolation verified.`);
-    } else {
-      console.error(`[FAIL] ${expectedUser}: Unexpected privileges found.`);
+    const missing = [...expected].filter((privilege) => !actual.has(privilege));
 
-      console.error({
-        schemas: result.schema_privileges,
-        tables: result.table_privileges,
-        sequences: result.sequence_privileges,
-        applicationFunctions: result.application_function_privileges,
-        database: result.database_privileges,
-      });
+    const passed = unexpected.length === 0 && missing.length === 0;
+
+    console.log('----------------------------------------');
+    console.log(`[${passed ? 'PASS' : 'FAIL'}] ${account}`);
+    console.log(`Username: ${identity.username}`);
+    console.log(`Expected privileges: ${expected.size}`);
+    console.log(`Actual privileges: ${actual.size}`);
+    console.log(`Unexpected privileges: ${unexpected.length}`);
+    console.log(`Missing privileges: ${missing.length}`);
+
+    for (const privilege of unexpected) {
+      console.error(`  UNEXPECTED: ${privilege}`);
+    }
+
+    for (const privilege of missing) {
+      console.error(`  MISSING: ${privilege}`);
     }
 
     return passed;
-  } catch (error: unknown) {
-    console.error(`[FAIL] ${expectedUser}: Isolation verification failed.`);
-
-    if (error instanceof Error) {
-      console.error(`${error.name}: ${error.message}`);
-    }
-
+  } catch {
+    console.error(`[FAIL] ${account}: verification query failed`);
     return false;
   } finally {
-    if (dataSource.isInitialized) {
-      await dataSource.destroy();
+    if (source.isInitialized) {
+      await source.destroy();
     }
   }
 }
@@ -184,34 +266,29 @@ async function verifyRuntimeIsolation(
 async function main(): Promise<void> {
   const env = loadEnvironment('runtime');
 
+  let passed = 0;
+
   const accounts = Object.entries(RUNTIME_ACCOUNTS) as [
     RuntimeAccount,
     string,
   ][];
 
-  let passed = 0;
-
   for (const [account, username] of accounts) {
-    if (await verifyRuntimeIsolation(account, username, env)) {
+    if (await verifyAccount(account, username, env)) {
       passed++;
     }
   }
 
-  console.log('\n----------------------------------------');
-  console.log(`Runtime isolation tests: ${passed}/${accounts.length}`);
-  console.log('----------------------------------------');
+  console.log('========================================');
+  console.log(`RUNTIME PRIVILEGE TESTS PASSED: ${passed}/${accounts.length}`);
+  console.log('========================================');
 
   if (passed !== accounts.length) {
     process.exitCode = 1;
   }
 }
 
-main().catch((error: unknown) => {
-  console.error('[FAIL] Runtime privilege verification could not complete.');
-
-  if (error instanceof Error) {
-    console.error(`${error.name}: ${error.message}`);
-  }
-
+main().catch(() => {
+  console.error('[FAIL] Runtime privilege verification failed');
   process.exitCode = 1;
 });
