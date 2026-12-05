@@ -45,6 +45,8 @@ const expectedAuthPrivileges = new Set<string>([
 const expectedOpsPrivileges = new Set<string>([
   'schema:clinic_api:USAGE',
   'function:clinic_api.list_specialties():EXECUTE',
+  'function:clinic_api.list_doctors():EXECUTE',
+  'function:clinic_api.list_doctor_schedules(p_doctor_id integer):EXECUTE',
   'function:clinic_api.list_appointment_statuses():EXECUTE',
 ]);
 

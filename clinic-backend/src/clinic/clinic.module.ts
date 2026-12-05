@@ -7,9 +7,14 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { ClinicController } from './clinic.controller';
 import { ClinicService } from './clinic.service';
 
+import { DoctorDirectoryController } from './doctor-directory.controller';
+import { DoctorDirectoryService } from './doctor-directory.service';
+
 @Module({
   imports: [AuthModule, DatabaseModule],
-  controllers: [ClinicController],
-  providers: [ClinicService, RolesGuard],
+
+  controllers: [ClinicController, DoctorDirectoryController],
+
+  providers: [ClinicService, DoctorDirectoryService, RolesGuard],
 })
 export class ClinicModule {}
