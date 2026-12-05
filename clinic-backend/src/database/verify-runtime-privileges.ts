@@ -45,6 +45,10 @@ const expectedAuthPrivileges = new Set<string>([
 const expectedOpsPrivileges = new Set<string>([
   'schema:clinic_api:USAGE',
   'function:clinic_api.list_specialties():EXECUTE',
+  'function:clinic_api.register_patient(p_actor_id integer, p_number text, p_first_name text, p_last_name text, p_dob date, p_gender text, p_phone text, p_address text):EXECUTE',
+  'function:clinic_api.list_patients(p_actor_id integer, p_limit integer, p_offset integer):EXECUTE',
+  'function:clinic_api.get_patient(p_actor_id integer, p_patient_id integer):EXECUTE',
+  'function:clinic_api.update_patient(p_actor_id integer, p_patient_id integer, p_first_name text, p_last_name text, p_dob date, p_gender text, p_phone text, p_address text, p_set_phone boolean, p_set_address boolean):EXECUTE',
   'function:clinic_api.list_doctors():EXECUTE',
   'function:clinic_api.list_doctor_schedules(p_doctor_id integer):EXECUTE',
   'function:clinic_api.list_appointment_statuses():EXECUTE',
