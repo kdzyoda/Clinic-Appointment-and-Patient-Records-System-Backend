@@ -14,15 +14,24 @@ import { DoctorDirectoryService } from './doctor-directory.service';
 import { PatientController } from './patient.controller';
 import { PatientService } from './patient.service';
 
+import { AppointmentController } from './appointment.controller';
+import { AppointmentService } from './appointment.service';
+
 @Module({
   imports: [AuthModule, DatabaseModule, SecurityModule],
 
-  controllers: [ClinicController, DoctorDirectoryController, PatientController],
+  controllers: [
+    ClinicController,
+    DoctorDirectoryController,
+    PatientController,
+    AppointmentController,
+  ],
 
   providers: [
     ClinicService,
     DoctorDirectoryService,
     PatientService,
+    AppointmentService,
     RolesGuard,
   ],
 })
