@@ -47,8 +47,6 @@ const expectedOpsPrivileges = new Set<string>([
   'function:clinic_api.list_specialties():EXECUTE',
   'function:clinic_api.reschedule_appointment(p_actor_id integer, p_appointment_id integer, p_scheduled_at timestamp with time zone):EXECUTE',
   'function:clinic_api.transition_appointment(p_actor_id integer, p_appointment_id integer, p_action text):EXECUTE',
-  'function:clinic_api.reschedule_appointment(p_actor_id integer, p_appointment_id integer, p_scheduled_at timestamp with time zone):EXECUTE',
-  'function:clinic_api.transition_appointment(p_actor_id integer, p_appointment_id integer, p_action text):EXECUTE',
   'function:clinic_api.book_appointment(p_actor_id integer, p_patient_id integer, p_doctor_id integer, p_scheduled_at timestamp with time zone, p_reason text):EXECUTE',
   'function:clinic_api.list_appointments(p_actor_id integer, p_limit integer, p_offset integer):EXECUTE',
   'function:clinic_api.register_patient(p_actor_id integer, p_number text, p_first_name text, p_last_name text, p_dob date, p_gender text, p_phone text, p_address text):EXECUTE',
@@ -60,6 +58,14 @@ const expectedOpsPrivileges = new Set<string>([
   'function:clinic_api.list_appointment_statuses():EXECUTE',
 ]);
 
+const expectedClinicalPrivileges = new Set<string>([
+  'schema:clinic_api:USAGE',
+  'function:clinic_api.create_medical_record(p_actor_id integer, p_appointment_id integer, p_diagnosis text, p_treatment text, p_notes text):EXECUTE',
+  'function:clinic_api.get_medical_record(p_actor_id integer, p_appointment_id integer):EXECUTE',
+  'function:clinic_api.update_medical_record(p_actor_id integer, p_record_id integer, p_diagnosis text, p_treatment text, p_notes text, p_set_diagnosis boolean, p_set_treatment boolean, p_set_notes boolean):EXECUTE',
+  'function:clinic_api.finalize_medical_record(p_actor_id integer, p_record_id integer):EXECUTE',
+]);
+
 function expectedPrivileges(account: RuntimeAccount): Set<string> {
   if (account === 'AUTH') {
     return new Set(expectedAuthPrivileges);
@@ -67,6 +73,10 @@ function expectedPrivileges(account: RuntimeAccount): Set<string> {
 
   if (account === 'OPS') {
     return new Set(expectedOpsPrivileges);
+  }
+
+  if (account === 'CLINICAL') {
+    return new Set(expectedClinicalPrivileges);
   }
 
   return new Set<string>();

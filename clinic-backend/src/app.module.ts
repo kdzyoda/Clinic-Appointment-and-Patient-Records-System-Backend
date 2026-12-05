@@ -7,9 +7,16 @@ import { DatabaseModule } from './database/database.module';
 import { AuthModule } from './auth/auth.module';
 import { RbacModule } from './rbac/rbac.module';
 import { ClinicModule } from './clinic/clinic.module';
+import { ClinicalModule } from './clinical/clinical.module';
 
 @Module({
-  imports: [DatabaseModule, AuthModule, RbacModule, ClinicModule],
+  imports: [
+    DatabaseModule,
+    AuthModule,
+    RbacModule,
+    ClinicModule,
+    ClinicalModule,
+  ],
   controllers: [AppController],
   providers: [AppService],
 })
