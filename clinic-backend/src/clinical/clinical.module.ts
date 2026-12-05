@@ -9,9 +9,12 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { MedicalRecordController } from './medical-record.controller';
 import { MedicalRecordService } from './medical-record.service';
 
+import { PrescriptionController } from './prescription.controller';
+import { PrescriptionService } from './prescription.service';
+
 @Module({
   imports: [AuthModule, DatabaseModule, SecurityModule],
-  controllers: [MedicalRecordController],
-  providers: [MedicalRecordService, RolesGuard],
+  controllers: [MedicalRecordController, PrescriptionController],
+  providers: [MedicalRecordService, PrescriptionService, RolesGuard],
 })
 export class ClinicalModule {}
