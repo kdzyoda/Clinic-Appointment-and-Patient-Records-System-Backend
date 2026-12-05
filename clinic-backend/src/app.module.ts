@@ -1,4 +1,5 @@
-﻿import { Module } from '@nestjs/common';
+﻿import { DocumentsModule } from './documents/documents.module';
+import { Module } from '@nestjs/common';
 
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -16,6 +17,7 @@ import { ClinicalModule } from './clinical/clinical.module';
     RbacModule,
     ClinicModule,
     ClinicalModule,
+    DocumentsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

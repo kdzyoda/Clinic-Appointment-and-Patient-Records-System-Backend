@@ -70,7 +70,16 @@ const expectedClinicalPrivileges = new Set<string>([
   'function:clinic_api.finalize_medical_record(p_actor_id integer, p_record_id integer):EXECUTE',
 ]);
 
+const expectedDocumentPrivileges = new Set<string>([
+  'schema:clinic_api:USAGE',
+  'function:clinic_api.get_prescription_document_data(p_actor_id integer, p_record_id integer):EXECUTE',
+]);
+
 function expectedPrivileges(account: RuntimeAccount): Set<string> {
+  if (account === 'DOCUMENT') {
+    return new Set(expectedDocumentPrivileges);
+  }
+
   if (account === 'AUTH') {
     return new Set(expectedAuthPrivileges);
   }
