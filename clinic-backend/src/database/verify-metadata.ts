@@ -1,6 +1,6 @@
 import migrationDataSource from './data-sources/migration.data-source';
 
-const expectedTables = [
+const expectedEntities = [
   // IAM schema
   'iam.roles',
   'iam.users',
@@ -16,56 +16,62 @@ const expectedTables = [
   'clinic.patients',
   'clinic.appointment_statuses',
   'clinic.appointments',
+
+  // Clinical schema
+  'clinical.medical_records',
+  'clinical.prescriptions',
 ];
 
-async function verifyMetadata(): Promise<void> {
+async function main(): Promise<void> {
   try {
     await migrationDataSource.initialize();
 
-    const actualTables = migrationDataSource.entityMetadatas.map(
+    const registeredEntities = migrationDataSource.entityMetadatas.map(
       (metadata) => `${metadata.schema}.${metadata.tableName}`,
     );
 
     let passed = 0;
 
-    console.log('IAM AND CLINIC ENTITY METADATA VERIFICATION');
+    console.log('IAM, CLINIC AND CLINICAL ENTITY METADATA VERIFICATION');
     console.log('----------------------------------------');
 
-    for (const expectedTable of expectedTables) {
-      if (actualTables.includes(expectedTable)) {
-        console.log(`[PASS] ${expectedTable}`);
+    for (const expected of expectedEntities) {
+      if (registeredEntities.includes(expected)) {
+        console.log(`[PASS] ${expected}`);
         passed++;
       } else {
-        console.error(`[FAIL] ${expectedTable}`);
+        console.error(`[FAIL] ${expected}`);
       }
     }
 
-    const unexpectedTables = actualTables.filter(
-      (table) => !expectedTables.includes(table),
+    const unexpectedEntities = registeredEntities.filter(
+      (entity) => !expectedEntities.includes(entity),
     );
 
-    for (const unexpectedTable of unexpectedTables) {
-      console.error(`[FAIL] Unexpected entity: ${unexpectedTable}`);
+    for (const unexpected of unexpectedEntities) {
+      console.error(`[UNEXPECTED] ${unexpected}`);
     }
 
     console.log('----------------------------------------');
-    console.log(`Registered entities: ${actualTables.length}`);
-    console.log(`Expected entities: ${expectedTables.length}`);
-    console.log(`Metadata tests passed: ${passed}/${expectedTables.length}`);
-    console.log(`Unexpected entities: ${unexpectedTables.length}`);
+    console.log(`Registered entities: ${registeredEntities.length}`);
+    console.log(`Expected entities: ${expectedEntities.length}`);
+    console.log(`Metadata tests passed: ${passed}/${expectedEntities.length}`);
+    console.log(`Unexpected entities: ${unexpectedEntities.length}`);
     console.log('----------------------------------------');
 
     if (
-      passed !== expectedTables.length ||
-      actualTables.length !== expectedTables.length ||
-      unexpectedTables.length !== 0
+      passed !== expectedEntities.length ||
+      registeredEntities.length !== expectedEntities.length ||
+      unexpectedEntities.length !== 0
     ) {
       process.exitCode = 1;
     }
   } catch (error: unknown) {
-    const errorName = error instanceof Error ? error.name : 'UnknownError';
+    console.error('[FAIL] Entity metadata verification failed.');
 
-    console.error(`[FAIL] Metadata verification: ${errorName}`);
+    if (error instanceof Error) {
+      console.error('Error type:', error.name);
+    }
 
     process.exitCode = 1;
   } finally {
@@ -75,4 +81,4 @@ async function verifyMetadata(): Promise<void> {
   }
 }
 
-void verifyMetadata();
+void main();

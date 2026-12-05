@@ -20,6 +20,10 @@ import { Patient } from '../entities/clinic/patient.entity';
 import { AppointmentStatus } from '../entities/clinic/appointment-status.entity';
 import { Appointment } from '../entities/clinic/appointment.entity';
 
+// Clinical entities
+import { MedicalRecord } from '../entities/clinical/medical-record.entity';
+import { Prescription } from '../entities/clinical/prescription.entity';
+
 const migrationDataSource = new DataSource({
   ...createMigrationDatabaseOptions(),
 
@@ -43,6 +47,10 @@ const migrationDataSource = new DataSource({
     Patient,
     AppointmentStatus,
     Appointment,
+
+    // Clinical schema
+    MedicalRecord,
+    Prescription,
   ],
 
   migrations: [join(__dirname, '../migrations/*.{ts,js}')],
