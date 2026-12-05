@@ -1,4 +1,4 @@
-import 'reflect-metadata';
+﻿import 'reflect-metadata';
 
 import { DataSource } from 'typeorm';
 
@@ -20,6 +20,7 @@ interface PrivilegeRow {
 }
 
 const protectedSchemas = [
+  'clinic_api',
   'iam',
   'clinic',
   'clinical',
@@ -41,10 +42,22 @@ const expectedAuthPrivileges = new Set<string>([
   'column:iam.users.updated_at:UPDATE',
 ]);
 
+const expectedOpsPrivileges = new Set<string>([
+  'schema:clinic_api:USAGE',
+  'function:clinic_api.list_specialties():EXECUTE',
+  'function:clinic_api.list_appointment_statuses():EXECUTE',
+]);
+
 function expectedPrivileges(account: RuntimeAccount): Set<string> {
-  return account === 'AUTH'
-    ? new Set(expectedAuthPrivileges)
-    : new Set<string>();
+  if (account === 'AUTH') {
+    return new Set(expectedAuthPrivileges);
+  }
+
+  if (account === 'OPS') {
+    return new Set(expectedOpsPrivileges);
+  }
+
+  return new Set<string>();
 }
 
 async function verifyAccount(
