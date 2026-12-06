@@ -4,6 +4,7 @@
   firstName: string;
   lastName: string;
   dateOfBirth: string;
+  gender?: string;
 }
 
 export interface PrescriptionDocumentDoctor {
@@ -11,6 +12,7 @@ export interface PrescriptionDocumentDoctor {
   firstName: string;
   lastName: string;
   licenseNumber: string;
+  specialty?: string;
 }
 
 export interface PrescriptionDocumentItem {
@@ -20,12 +22,16 @@ export interface PrescriptionDocumentItem {
   frequency: string;
   duration: string;
   instructions: string | null;
+  quantity?: string | null;
 }
 
 export interface PrescriptionDocumentData {
   medicalRecordId: number;
   appointmentId: number;
   finalizedAt: string;
+  scheduledAt?: string;
+  knownAllergies?: string | null;
+  prescriptionNotes?: string | null;
   patient: PrescriptionDocumentPatient;
   doctor: PrescriptionDocumentDoctor;
   prescriptions: PrescriptionDocumentItem[];
@@ -36,3 +42,5 @@ export interface GeneratedPrescriptionPdf {
   filename: string;
   contentHash: string;
 }
+
+export type PrescriptionRenderMode = 'preview' | 'academic-signing';

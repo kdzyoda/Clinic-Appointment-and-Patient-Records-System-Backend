@@ -1,4 +1,11 @@
-﻿import { Module } from '@nestjs/common';
+﻿import { SignedDocumentController } from './signed-document.controller';
+import { SignedDocumentRetrievalService } from './services/signed-document-retrieval.service';
+import { DocumentStorageService } from './services/document-storage.service';
+import { DocumentIssuanceService } from './services/document-issuance.service';
+import { PdfSigningService } from './services/pdf-signing.service';
+import { SigningAuthorizationService } from './services/signing-authorization.service';
+import { CertificateValidationService } from './services/certificate-validation.service';
+import { Module } from '@nestjs/common';
 
 import { AuthModule } from '../auth/auth.module';
 import { DatabaseModule } from '../database/database.module';
@@ -15,8 +22,18 @@ import { PrescriptionPdfRenderer } from './renderers/prescription-pdf.renderer';
 @Module({
   imports: [AuthModule, DatabaseModule, SecurityModule],
 
-  controllers: [PrescriptionDocumentController],
+  controllers: [SignedDocumentController, PrescriptionDocumentController],
 
-  providers: [PrescriptionDocumentService, PrescriptionPdfRenderer, RolesGuard],
+  providers: [
+    SignedDocumentRetrievalService,
+    DocumentStorageService,
+    DocumentIssuanceService,
+    PdfSigningService,
+    SigningAuthorizationService,
+    CertificateValidationService,
+    PrescriptionDocumentService,
+    PrescriptionPdfRenderer,
+    RolesGuard,
+  ],
 })
 export class DocumentsModule {}

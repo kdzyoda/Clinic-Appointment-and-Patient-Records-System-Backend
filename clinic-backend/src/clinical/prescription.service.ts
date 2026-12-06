@@ -16,6 +16,8 @@ import {
   UpdatePrescriptionDto,
 } from './dto/prescription.dto';
 
+import { ClinicalDetailsHelper } from './helpers/clinical-details.helper';
+
 export interface PrescriptionRecord {
   prescription_id: number;
   medical_record_id: number;
@@ -24,6 +26,7 @@ export interface PrescriptionRecord {
   frequency: string;
   duration: string;
   instructions: string | null;
+  quantity?: string | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -50,10 +53,14 @@ export interface PrescriptionDeletionResult {
 
 @Injectable()
 export class PrescriptionService {
+  private readonly details: ClinicalDetailsHelper;
+
   constructor(
     private readonly database: ClinicalDatabaseService,
     private readonly encryption: FieldEncryptionService,
-  ) {}
+  ) {
+    this.details = new ClinicalDetailsHelper(encryption);
+  }
 
   private encryptField(
     value: string | null | undefined,
@@ -89,6 +96,12 @@ export class PrescriptionService {
             'Prescription operation conflicts with its current state',
           );
 
+        case '40001':
+        case '40P01':
+          throw new ConflictException(
+            'Concurrent clinical operation. Please retry.',
+          );
+
         case '23514':
         case '23503':
         case '22023':
@@ -105,29 +118,40 @@ export class PrescriptionService {
     dto: CreatePrescriptionDto,
   ): Promise<PrescriptionCreationResult> {
     try {
-      const rows = await this.database
+      return await this.database
         .getConnection()
-        .query<{ prescription_id: number }[]>(
-          `
-          SELECT clinic_api.create_prescription(
-            $1,$2,$3,$4,$5,$6,$7
-          ) AS prescription_id
-          `,
-          [
-            actorId,
-            recordId,
-            this.encryptField(dto.medicationName, 'medication_name'),
-            this.encryptField(dto.dosage, 'dosage'),
-            this.encryptField(dto.frequency, 'frequency'),
-            this.encryptField(dto.duration, 'duration'),
-            this.encryptField(dto.instructions, 'instructions'),
-          ],
-        );
+        .transaction('READ COMMITTED', async (manager) => {
+          const rows = await manager.query<{ prescription_id: number }[]>(
+            `
+                SELECT clinic_api.create_prescription(
+                  $1,$2,$3,$4,$5,$6,$7
+                ) AS prescription_id
+              `,
+            [
+              actorId,
+              recordId,
+              this.encryptField(dto.medicationName, 'medication_name'),
+              this.encryptField(dto.dosage, 'dosage'),
+              this.encryptField(dto.frequency, 'frequency'),
+              this.encryptField(dto.duration, 'duration'),
+              this.encryptField(dto.instructions, 'instructions'),
+            ],
+          );
 
-      return {
-        prescriptionId: rows[0].prescription_id,
-        medicalRecordId: recordId,
-      };
+          const prescriptionId = rows[0].prescription_id;
+
+          await this.details.updateQuantity(
+            manager,
+            actorId,
+            prescriptionId,
+            dto.quantity,
+          );
+
+          return {
+            prescriptionId,
+            medicalRecordId: recordId,
+          };
+        });
     } catch (error: unknown) {
       this.handleDatabaseError(error);
     }
@@ -138,35 +162,68 @@ export class PrescriptionService {
     recordId: number,
   ): Promise<PrescriptionListResult> {
     try {
-      const rows = await this.database
+      return await this.database
         .getConnection()
-        .query<PrescriptionRecord[]>(
-          `
-          SELECT *
-          FROM clinic_api.list_prescriptions($1,$2)
-          `,
-          [actorId, recordId],
-        );
+        .transaction('REPEATABLE READ', async (manager) => {
+          const rows = await manager.query<PrescriptionRecord[]>(
+            `
+                SELECT *
+                FROM clinic_api.list_prescriptions(
+                  $1,$2
+                )
+              `,
+            [actorId, recordId],
+          );
 
-      const data = rows.map((record) => ({
-        ...record,
-        medication_name: this.decryptField(
-          record.medication_name,
-          'medication_name',
-        ),
-        dosage: this.decryptField(record.dosage, 'dosage'),
-        frequency: this.decryptField(record.frequency, 'frequency'),
-        duration: this.decryptField(record.duration, 'duration'),
-        instructions:
-          record.instructions === null
-            ? null
-            : this.decryptField(record.instructions, 'instructions'),
-      }));
+          const details = await this.details.getRecordDetails(
+            manager,
+            actorId,
+            recordId,
+          );
 
-      return {
-        data,
-        count: data.length,
-      };
+          const quantities = new Map(
+            details.prescriptions.map(
+              (item) => [item.prescriptionId, item.quantity] as const,
+            ),
+          );
+
+          if (quantities.size !== rows.length) {
+            throw new Error('Prescription details count mismatch.');
+          }
+
+          const data = rows.map((record) => {
+            if (!quantities.has(record.prescription_id)) {
+              throw new Error('Prescription details mapping mismatch.');
+            }
+
+            return {
+              ...record,
+
+              medication_name: this.decryptField(
+                record.medication_name,
+                'medication_name',
+              ),
+
+              dosage: this.decryptField(record.dosage, 'dosage'),
+
+              frequency: this.decryptField(record.frequency, 'frequency'),
+
+              duration: this.decryptField(record.duration, 'duration'),
+
+              instructions:
+                record.instructions === null
+                  ? null
+                  : this.decryptField(record.instructions, 'instructions'),
+
+              quantity: quantities.get(record.prescription_id) ?? null,
+            };
+          });
+
+          return {
+            data,
+            count: data.length,
+          };
+        });
     } catch (error: unknown) {
       this.handleDatabaseError(error);
     }
@@ -177,41 +234,59 @@ export class PrescriptionService {
     prescriptionId: number,
     dto: UpdatePrescriptionDto,
   ): Promise<PrescriptionUpdateResult> {
-    if (
-      dto.medicationName === undefined &&
-      dto.dosage === undefined &&
-      dto.frequency === undefined &&
-      dto.duration === undefined &&
-      dto.instructions === undefined
-    ) {
+    const hasOriginalFields =
+      dto.medicationName !== undefined ||
+      dto.dosage !== undefined ||
+      dto.frequency !== undefined ||
+      dto.duration !== undefined ||
+      dto.instructions !== undefined;
+
+    const hasQuantity = dto.quantity !== undefined;
+
+    if (!hasOriginalFields && !hasQuantity) {
       throw new BadRequestException('No prescription changes supplied');
     }
 
     try {
-      const rows = await this.database
+      return await this.database
         .getConnection()
-        .query<{ updated: boolean }[]>(
-          `
-          SELECT clinic_api.update_prescription(
-            $1,$2,$3,$4,$5,$6,$7,$8
-          ) AS updated
-          `,
-          [
+        .transaction('READ COMMITTED', async (manager) => {
+          if (hasOriginalFields) {
+            const rows = await manager.query<{ updated: boolean }[]>(
+              `
+                  SELECT clinic_api.update_prescription(
+                    $1,$2,$3,$4,$5,$6,$7,$8
+                  ) AS updated
+                `,
+              [
+                actorId,
+                prescriptionId,
+                this.encryptField(dto.medicationName, 'medication_name'),
+                this.encryptField(dto.dosage, 'dosage'),
+                this.encryptField(dto.frequency, 'frequency'),
+                this.encryptField(dto.duration, 'duration'),
+                this.encryptField(dto.instructions, 'instructions'),
+                dto.instructions !== undefined,
+              ],
+            );
+
+            if (rows[0]?.updated !== true) {
+              throw new NotFoundException('Clinical resource not found');
+            }
+          }
+
+          await this.details.updateQuantity(
+            manager,
             actorId,
             prescriptionId,
-            this.encryptField(dto.medicationName, 'medication_name'),
-            this.encryptField(dto.dosage, 'dosage'),
-            this.encryptField(dto.frequency, 'frequency'),
-            this.encryptField(dto.duration, 'duration'),
-            this.encryptField(dto.instructions, 'instructions'),
-            dto.instructions !== undefined,
-          ],
-        );
+            dto.quantity,
+          );
 
-      return {
-        prescriptionId,
-        updated: rows[0].updated,
-      };
+          return {
+            prescriptionId,
+            updated: true,
+          };
+        });
     } catch (error: unknown) {
       this.handleDatabaseError(error);
     }
@@ -226,9 +301,9 @@ export class PrescriptionService {
         .getConnection()
         .query<{ deleted: boolean }[]>(
           `
-          SELECT clinic_api.delete_prescription(
-            $1,$2
-          ) AS deleted
+            SELECT clinic_api.delete_prescription(
+              $1,$2
+            ) AS deleted
           `,
           [actorId, prescriptionId],
         );

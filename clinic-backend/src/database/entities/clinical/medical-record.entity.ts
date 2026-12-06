@@ -25,6 +25,14 @@ import { Doctor } from '../clinic/doctor.entity';
   'ck_medical_records_finalized_not_deleted',
   '"finalized_at" IS NULL OR "deleted_at" IS NULL',
 )
+@Check(
+  'ck_medical_records_allergies_cipher',
+  `"known_allergies" IS NULL OR ("known_allergies" ~ '^v1:[0-9a-f]{24}:[0-9a-f]{32}:([0-9a-f]{2})+$' AND length("known_allergies") <= 8061)`,
+)
+@Check(
+  'ck_medical_records_prescription_notes_cipher',
+  `"prescription_notes" IS NULL OR ("prescription_notes" ~ '^v1:[0-9a-f]{24}:[0-9a-f]{32}:([0-9a-f]{2})+$' AND length("prescription_notes") <= 16061)`,
+)
 export class MedicalRecord {
   @PrimaryGeneratedColumn('identity', {
     name: 'medical_record_id',
@@ -101,6 +109,22 @@ export class MedicalRecord {
     select: false,
   })
   notes!: string | null;
+
+  @Column({
+    name: 'known_allergies',
+    type: 'text',
+    nullable: true,
+    select: false,
+  })
+  knownAllergies!: string | null;
+
+  @Column({
+    name: 'prescription_notes',
+    type: 'text',
+    nullable: true,
+    select: false,
+  })
+  prescriptionNotes!: string | null;
 
   @Column({
     name: 'finalized_at',

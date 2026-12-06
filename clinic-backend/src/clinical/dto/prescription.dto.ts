@@ -43,6 +43,13 @@ export class CreatePrescriptionDto {
   @MinLength(1)
   @MaxLength(2000)
   instructions?: string | null;
+
+  @Transform(trimValue)
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  quantity?: string | null;
 }
 
 export class UpdatePrescriptionDto {
@@ -80,4 +87,11 @@ export class UpdatePrescriptionDto {
   @MinLength(1)
   @MaxLength(2000)
   instructions?: string | null;
+
+  @Transform(trimValue)
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  quantity?: string | null;
 }

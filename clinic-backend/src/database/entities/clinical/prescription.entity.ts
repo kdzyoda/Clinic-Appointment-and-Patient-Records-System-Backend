@@ -8,6 +8,7 @@ import {
   UpdateDateColumn,
   DeleteDateColumn,
   Index,
+  Check,
 } from 'typeorm';
 
 import { MedicalRecord } from './medical-record.entity';
@@ -17,6 +18,10 @@ import { MedicalRecord } from './medical-record.entity';
   name: 'prescriptions',
 })
 @Index('ix_prescriptions_medical_record', ['medicalRecordId'])
+@Check(
+  'ck_prescriptions_quantity_cipher',
+  `"quantity" IS NULL OR ("quantity" ~ '^v1:[0-9a-f]{24}:[0-9a-f]{32}:([0-9a-f]{2})+$' AND length("quantity") <= 861)`,
+)
 export class Prescription {
   @PrimaryGeneratedColumn('identity', {
     name: 'prescription_id',
@@ -79,6 +84,14 @@ export class Prescription {
     select: false,
   })
   instructions!: string | null;
+
+  @Column({
+    name: 'quantity',
+    type: 'text',
+    nullable: true,
+    select: false,
+  })
+  quantity!: string | null;
 
   @DeleteDateColumn({
     name: 'deleted_at',

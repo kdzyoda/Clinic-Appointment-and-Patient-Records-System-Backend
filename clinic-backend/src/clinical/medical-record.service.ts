@@ -16,6 +16,8 @@ import {
   UpdateMedicalRecordDto,
 } from './dto/medical-record.dto';
 
+import { ClinicalDetailsHelper } from './helpers/clinical-details.helper';
+
 export interface MedicalRecord {
   medical_record_id: number;
   appointment_id: number;
@@ -23,6 +25,8 @@ export interface MedicalRecord {
   diagnosis: string | null;
   treatment: string | null;
   notes: string | null;
+  known_allergies?: string | null;
+  prescription_notes?: string | null;
   finalized_at: Date | null;
   created_at: Date;
   updated_at: Date;
@@ -48,10 +52,14 @@ export interface MedicalRecordFinalizationResult {
 
 @Injectable()
 export class MedicalRecordService {
+  private readonly details: ClinicalDetailsHelper;
+
   constructor(
     private readonly database: ClinicalDatabaseService,
     private readonly encryption: FieldEncryptionService,
-  ) {}
+  ) {
+    this.details = new ClinicalDetailsHelper(encryption);
+  }
 
   private encryptField(
     value: string | null | undefined,
@@ -93,6 +101,12 @@ export class MedicalRecordService {
             'Medical record operation conflicts with its current state',
           );
 
+        case '40001':
+        case '40P01':
+          throw new ConflictException(
+            'Concurrent clinical operation. Please retry.',
+          );
+
         case '23514':
         case '23503':
         case '22023':
@@ -109,28 +123,39 @@ export class MedicalRecordService {
     dto: CreateMedicalRecordDto,
   ): Promise<MedicalRecordCreationResult> {
     try {
-      const rows = await this.database
+      return await this.database
         .getConnection()
-        .query<{ medical_record_id: number }[]>(
-          `
-          SELECT clinic_api.create_medical_record(
-            $1,$2,$3,$4,$5
-          ) AS medical_record_id
-          `,
-          [
-            actorId,
-            appointmentId,
-            this.encryptField(dto.diagnosis, 'diagnosis'),
-            this.encryptField(dto.treatment, 'treatment'),
-            this.encryptField(dto.notes, 'notes'),
-          ],
-        );
+        .transaction('READ COMMITTED', async (manager) => {
+          const rows = await manager.query<{ medical_record_id: number }[]>(
+            `
+                SELECT clinic_api.create_medical_record(
+                  $1,$2,$3,$4,$5
+                ) AS medical_record_id
+              `,
+            [
+              actorId,
+              appointmentId,
+              this.encryptField(dto.diagnosis, 'diagnosis'),
+              this.encryptField(dto.treatment, 'treatment'),
+              this.encryptField(dto.notes, 'notes'),
+            ],
+          );
 
-      return {
-        medicalRecordId: rows[0].medical_record_id,
-        appointmentId,
-        status: 'draft',
-      };
+          const recordId = rows[0].medical_record_id;
+
+          await this.details.updateRecordDetails(
+            manager,
+            actorId,
+            recordId,
+            dto,
+          );
+
+          return {
+            medicalRecordId: recordId,
+            appointmentId,
+            status: 'draft',
+          };
+        });
     } catch (error: unknown) {
       this.handleDatabaseError(error);
     }
@@ -138,28 +163,45 @@ export class MedicalRecordService {
 
   async get(actorId: number, appointmentId: number): Promise<MedicalRecord> {
     try {
-      const rows = await this.database.getConnection().query<MedicalRecord[]>(
-        `
-          SELECT *
-          FROM clinic_api.get_medical_record(
-            $1,$2
-          )
-          `,
-        [actorId, appointmentId],
-      );
+      return await this.database
+        .getConnection()
+        .transaction('REPEATABLE READ', async (manager) => {
+          const rows = await manager.query<MedicalRecord[]>(
+            `
+                SELECT *
+                FROM clinic_api.get_medical_record(
+                  $1,$2
+                )
+              `,
+            [actorId, appointmentId],
+          );
 
-      if (rows.length !== 1) {
-        throw new NotFoundException('Medical record not found');
-      }
+          if (rows.length !== 1) {
+            throw new NotFoundException('Medical record not found');
+          }
 
-      const record = rows[0];
+          const record = rows[0];
 
-      return {
-        ...record,
-        diagnosis: this.decryptField(record.diagnosis, 'diagnosis'),
-        treatment: this.decryptField(record.treatment, 'treatment'),
-        notes: this.decryptField(record.notes, 'notes'),
-      };
+          const details = await this.details.getRecordDetails(
+            manager,
+            actorId,
+            record.medical_record_id,
+          );
+
+          return {
+            ...record,
+
+            diagnosis: this.decryptField(record.diagnosis, 'diagnosis'),
+
+            treatment: this.decryptField(record.treatment, 'treatment'),
+
+            notes: this.decryptField(record.notes, 'notes'),
+
+            known_allergies: details.knownAllergies,
+
+            prescription_notes: details.prescriptionNotes,
+          };
+        });
     } catch (error: unknown) {
       this.handleDatabaseError(error);
     }
@@ -176,36 +218,59 @@ export class MedicalRecordService {
 
     const setNotes = dto.notes !== undefined;
 
-    if (!setDiagnosis && !setTreatment && !setNotes) {
+    const setAllergies = dto.knownAllergies !== undefined;
+
+    const setPrescriptionNotes = dto.prescriptionNotes !== undefined;
+
+    const hasOriginalFields = setDiagnosis || setTreatment || setNotes;
+
+    const hasAdditionalFields = setAllergies || setPrescriptionNotes;
+
+    if (!hasOriginalFields && !hasAdditionalFields) {
       throw new BadRequestException('No clinical fields supplied');
     }
 
     try {
-      const rows = await this.database
+      return await this.database
         .getConnection()
-        .query<{ updated: boolean }[]>(
-          `
-          SELECT clinic_api.update_medical_record(
-            $1,$2,$3,$4,$5,$6,$7,$8
-          ) AS updated
-          `,
-          [
+        .transaction('READ COMMITTED', async (manager) => {
+          if (hasOriginalFields) {
+            const rows = await manager.query<{ updated: boolean }[]>(
+              `
+                  SELECT clinic_api.update_medical_record(
+                    $1,$2,$3,$4,$5,$6,$7,$8
+                  ) AS updated
+                `,
+              [
+                actorId,
+                recordId,
+                this.encryptField(dto.diagnosis, 'diagnosis'),
+                this.encryptField(dto.treatment, 'treatment'),
+                this.encryptField(dto.notes, 'notes'),
+                setDiagnosis,
+                setTreatment,
+                setNotes,
+              ],
+            );
+
+            if (rows[0]?.updated !== true) {
+              throw new NotFoundException('Medical record not found');
+            }
+          }
+
+          await this.details.updateRecordDetails(
+            manager,
             actorId,
             recordId,
-            this.encryptField(dto.diagnosis, 'diagnosis'),
-            this.encryptField(dto.treatment, 'treatment'),
-            this.encryptField(dto.notes, 'notes'),
-            setDiagnosis,
-            setTreatment,
-            setNotes,
-          ],
-        );
+            dto,
+          );
 
-      return {
-        medicalRecordId: recordId,
-        status: 'draft',
-        updated: rows[0].updated,
-      };
+          return {
+            medicalRecordId: recordId,
+            status: 'draft',
+            updated: true,
+          };
+        });
     } catch (error: unknown) {
       this.handleDatabaseError(error);
     }
@@ -220,9 +285,9 @@ export class MedicalRecordService {
         .getConnection()
         .query<{ finalized_at: Date }[]>(
           `
-          SELECT clinic_api.finalize_medical_record(
-            $1,$2
-          ) AS finalized_at
+            SELECT clinic_api.finalize_medical_record(
+              $1,$2
+            ) AS finalized_at
           `,
           [actorId, recordId],
         );

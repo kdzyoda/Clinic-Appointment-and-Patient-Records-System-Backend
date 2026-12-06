@@ -59,6 +59,9 @@ const expectedOpsPrivileges = new Set<string>([
 ]);
 
 const expectedClinicalPrivileges = new Set<string>([
+  'function:clinic_api.update_prescription_record_details(p_actor_id integer, p_record_id integer, p_known_allergies text, p_prescription_notes text, p_set_allergies boolean, p_set_prescription_notes boolean):EXECUTE',
+  'function:clinic_api.update_prescription_quantity(p_actor_id integer, p_prescription_id integer, p_quantity text):EXECUTE',
+  'function:clinic_api.get_prescription_record_details(p_actor_id integer, p_record_id integer):EXECUTE',
   'function:clinic_api.create_prescription(p_actor_id integer, p_record_id integer, p_medication_name text, p_dosage text, p_frequency text, p_duration text, p_instructions text):EXECUTE',
   'function:clinic_api.list_prescriptions(p_actor_id integer, p_record_id integer):EXECUTE',
   'function:clinic_api.update_prescription(p_actor_id integer, p_prescription_id integer, p_medication_name text, p_dosage text, p_frequency text, p_duration text, p_instructions text, p_set_instructions boolean):EXECUTE',
@@ -73,6 +76,10 @@ const expectedClinicalPrivileges = new Set<string>([
 const expectedDocumentPrivileges = new Set<string>([
   'schema:clinic_api:USAGE',
   'function:clinic_api.get_prescription_document_data(p_actor_id integer, p_record_id integer):EXECUTE',
+  'function:clinic_api.get_signing_certificate(p_actor_id integer, p_record_id integer, p_certificate_id integer):EXECUTE',
+  'function:clinic_api.create_prescription_document_draft(p_actor_id integer, p_record_id integer, p_certificate_id integer, p_content_hash text):EXECUTE',
+  'function:clinic_api.complete_prescription_document_signing(p_actor_id integer, p_document_id uuid, p_certificate_id integer, p_content_hash text):EXECUTE',
+  'function:clinic_api.get_signed_prescription_document(p_actor_id integer, p_document_id uuid):EXECUTE',
 ]);
 
 function expectedPrivileges(account: RuntimeAccount): Set<string> {
