@@ -1,4 +1,4 @@
-﻿import 'reflect-metadata';
+import 'reflect-metadata';
 
 import { DataSource } from 'typeorm';
 
@@ -82,7 +82,16 @@ const expectedDocumentPrivileges = new Set<string>([
   'function:clinic_api.get_signed_prescription_document(p_actor_id integer, p_document_id uuid):EXECUTE',
 ]);
 
+const expectedAnalyticsPrivileges = new Set<string>([
+  'schema:clinic_api:USAGE',
+  'function:clinic_api.get_analytics_report(p_actor_id integer, p_report text, p_from date, p_to date):EXECUTE',
+]);
+
 function expectedPrivileges(account: RuntimeAccount): Set<string> {
+  if (account === 'ANALYTICS') {
+    return new Set(expectedAnalyticsPrivileges);
+  }
+
   if (account === 'DOCUMENT') {
     return new Set(expectedDocumentPrivileges);
   }

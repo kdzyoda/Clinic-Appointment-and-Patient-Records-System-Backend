@@ -1,5 +1,4 @@
-﻿import { DocumentsModule } from './documents/documents.module';
-import { Module } from '@nestjs/common';
+﻿import { Module } from '@nestjs/common';
 
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -9,6 +8,8 @@ import { AuthModule } from './auth/auth.module';
 import { RbacModule } from './rbac/rbac.module';
 import { ClinicModule } from './clinic/clinic.module';
 import { ClinicalModule } from './clinical/clinical.module';
+import { DocumentsModule } from './documents/documents.module';
+import { AnalyticsModule } from './analytics/analytics.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { ClinicalModule } from './clinical/clinical.module';
     ClinicModule,
     ClinicalModule,
     DocumentsModule,
+    AnalyticsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
