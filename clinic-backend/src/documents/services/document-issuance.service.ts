@@ -255,38 +255,85 @@ export class DocumentIssuanceService {
         throw new Error('Independent signature verification failed.');
       }
 
-      const stored = await this.storage.store(
-        draft.storageKey,
-        signed.buffer,
-        signed.contentHash,
-      );
+      let completedRows: {
+        payload: SignedPrescriptionMetadata & {
+          byteLength?: number;
+        };
+      }[];
 
-      storedHash = stored.contentHash;
+      if (env.NODE_ENV === 'production') {
+        // Persist the original signed PDF bytes and finalize
+        // the document using the same database transaction.
 
-      if (
-        stored.storageKey !== draft.storageKey ||
-        stored.contentHash !== signed.contentHash ||
-        stored.byteLength !== signed.buffer.length
-      ) {
-        throw new Error('Stored artifact verification failed.');
-      }
-
-      // Recheck authorization, certificate validity
-      // and lifecycle before marking the document
-      // as signed.
-
-      const completedRows = (await runner.query(
-        `
-          SELECT
-            clinic_api.complete_prescription_document_signing(
-              $1::integer,
-              $2::uuid,
-              $3::integer,
-              $4::text
-            ) AS payload
+        completedRows = (await runner.query(
+          `
+            SELECT
+              clinic_api.complete_prescription_document_with_content(
+                $1::integer,
+                $2::uuid,
+                $3::integer,
+                $4::text,
+                $5::bytea
+              ) AS payload
           `,
-        [actorId, draft.documentId, certificateId, storedHash],
-      )) as { payload: SignedPrescriptionMetadata }[];
+          [
+            actorId,
+            draft.documentId,
+            certificateId,
+            signed.contentHash,
+            signed.buffer,
+          ],
+        )) as {
+          payload: SignedPrescriptionMetadata & {
+            byteLength?: number;
+          };
+        }[];
+
+        storedHash = signed.contentHash;
+
+        if (
+          completedRows.length !== 1 ||
+          completedRows[0].payload?.byteLength !== signed.buffer.length
+        ) {
+          throw new Error('Database document persistence verification failed.');
+        }
+      } else {
+        // Retain existing local filesystem compatibility.
+
+        const stored = await this.storage.store(
+          draft.storageKey,
+          signed.buffer,
+          signed.contentHash,
+        );
+
+        storedHash = stored.contentHash;
+
+        if (
+          stored.storageKey !== draft.storageKey ||
+          stored.contentHash !== signed.contentHash ||
+          stored.byteLength !== signed.buffer.length
+        ) {
+          throw new Error('Stored artifact verification failed.');
+        }
+
+        completedRows = (await runner.query(
+          `
+            SELECT
+              clinic_api.complete_prescription_document_signing(
+                $1::integer,
+                $2::uuid,
+                $3::integer,
+                $4::text
+              ) AS payload
+          `,
+          [
+            actorId,
+            draft.documentId,
+            certificateId,
+            storedHash,
+          ],
+        )) as { payload: SignedPrescriptionMetadata }[];
+      }
 
       if (completedRows.length !== 1) {
         throw new Error('Unexpected signing completion response.');
@@ -337,7 +384,13 @@ export class DocumentIssuanceService {
         }
       }
 
-      if (!commitAttempted && rollbackConfirmed && draft && storedHash) {
+      if (
+        env.NODE_ENV !== 'production' &&
+        !commitAttempted &&
+        rollbackConfirmed &&
+        draft &&
+        storedHash
+      ) {
         try {
           await this.cleanupRolledBackFile(draft, storedHash);
         } catch {
@@ -349,7 +402,14 @@ export class DocumentIssuanceService {
             'Document rollback requires storage reconciliation.',
           );
         }
-      } else if (!committed && draft && storedHash) {
+      } else if (
+        !committed &&
+        draft &&
+        (
+          commitAttempted ||
+          (!rollbackConfirmed && storedHash !== undefined)
+        )
+      ) {
         this.logger.error(
           `Document commit outcome requires reconciliation: ${draft.documentId}.`,
         );

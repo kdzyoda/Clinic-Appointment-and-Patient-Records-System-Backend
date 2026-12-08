@@ -51,6 +51,12 @@ COPY --from=build --chown=node:node /app/dist ./dist
 
 COPY --chown=node:node assets/fonts ./assets/fonts
 
+ENV DOCUMENT_STORAGE_ROOT=/tmp/cliniq-private-documents
+
+RUN install -d -m 0700 -o node -g node \
+    /tmp/cliniq-private-documents \
+    /tmp/cliniq-private-documents/prescriptions
+
 USER node
 
 EXPOSE 10000

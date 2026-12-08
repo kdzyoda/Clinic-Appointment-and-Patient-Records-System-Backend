@@ -1,4 +1,4 @@
-﻿import 'reflect-metadata';
+import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import { join } from 'node:path';
 
@@ -27,6 +27,7 @@ import { Prescription } from '../entities/clinical/prescription.entity';
 // Document entities
 import { DoctorCertificateEntity } from '../entities/documents/doctor-certificate.entity';
 import { PrescriptionDocumentEntity } from '../entities/documents/prescription-document.entity';
+import { PrescriptionDocumentContentEntity } from '../entities/documents/prescription-document-content.entity';
 
 // Audit entities
 import { AuditLogEntity } from '../entities/audit/audit-log.entity';
@@ -63,6 +64,7 @@ const migrationDataSource = new DataSource({
     // Documents schema
     DoctorCertificateEntity,
     PrescriptionDocumentEntity,
+    PrescriptionDocumentContentEntity,
 
     // Audit schema
     AuditLogEntity,

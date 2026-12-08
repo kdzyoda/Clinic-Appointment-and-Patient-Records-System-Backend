@@ -80,6 +80,8 @@ const expectedDocumentPrivileges = new Set<string>([
   'function:clinic_api.create_prescription_document_draft(p_actor_id integer, p_record_id integer, p_certificate_id integer, p_content_hash text):EXECUTE',
   'function:clinic_api.complete_prescription_document_signing(p_actor_id integer, p_document_id uuid, p_certificate_id integer, p_content_hash text):EXECUTE',
   'function:clinic_api.get_signed_prescription_document(p_actor_id integer, p_document_id uuid):EXECUTE',
+  'function:clinic_api.complete_prescription_document_with_content(p_actor_id integer, p_document_id uuid, p_certificate_id integer, p_content_hash text, p_pdf_bytes bytea):EXECUTE',
+  'function:clinic_api.get_signed_prescription_content(p_actor_id integer, p_document_id uuid):EXECUTE',
 ]);
 
 const expectedAnalyticsPrivileges = new Set<string>([
@@ -99,7 +101,10 @@ const expectedAuditReaderPrivileges = new Set<string>([
   'function:clinic_api.get_appointment_status_history(p_actor_id integer, p_appointment_id integer):EXECUTE',
 ]);
 
-function expectedPrivileges(account: RuntimeAccount): Set<string> {
+function expectedPrivileges(
+  account: RuntimeAccount,
+  databaseName: string,
+): Set<string> {
   if (account === 'AUDIT_WRITER') {
     return new Set(expectedAuditWriterPrivileges);
   }
@@ -113,7 +118,15 @@ function expectedPrivileges(account: RuntimeAccount): Set<string> {
   }
 
   if (account === 'DOCUMENT') {
-    return new Set(expectedDocumentPrivileges);
+    const privileges = new Set(expectedDocumentPrivileges);
+
+    if (databaseName === 'clinic_db_demo') {
+      privileges.delete(
+        'function:clinic_api.complete_prescription_document_signing(p_actor_id integer, p_document_id uuid, p_certificate_id integer, p_content_hash text):EXECUTE',
+      );
+    }
+
+    return privileges;
   }
 
   if (account === 'AUTH') {
@@ -310,7 +323,7 @@ async function verifyAccount(
 
     const actual = new Set(rows.map((row) => row.privilege_key));
 
-    const expected = expectedPrivileges(account);
+    const expected = expectedPrivileges(account, env.DB_NAME);
 
     const unexpected = [...actual].filter(
       (privilege) => !expected.has(privilege),

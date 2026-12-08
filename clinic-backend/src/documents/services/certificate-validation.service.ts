@@ -1,4 +1,4 @@
-﻿import { Injectable, ForbiddenException } from '@nestjs/common';
+import { Injectable, ForbiddenException } from '@nestjs/common';
 import { X509Certificate } from 'node:crypto';
 
 import {
@@ -10,6 +10,31 @@ const ACADEMIC_CERTIFICATE_FINGERPRINT =
   '3152059442301a8768b9dea84b53b5d4a39819aa262b34158c2f556f93744238';
 
 const ACADEMIC_DOCTOR_ID = 35;
+const ACADEMIC_CLOUD_DOCTOR_ID = 1;
+
+function resolveAcademicTrustAnchor(): {
+  doctorId: number;
+  fingerprint: string;
+} {
+  if (process.env.NODE_ENV === 'production') {
+    const fingerprint =
+      process.env.ACADEMIC_CLOUD_CERTIFICATE_FINGERPRINT;
+
+    if (!fingerprint || !/^[0-9a-f]{64}$/.test(fingerprint)) {
+      throw new Error('Cloud academic certificate pin is unavailable.');
+    }
+
+    return {
+      doctorId: ACADEMIC_CLOUD_DOCTOR_ID,
+      fingerprint,
+    };
+  }
+
+  return {
+    doctorId: ACADEMIC_DOCTOR_ID,
+    fingerprint: ACADEMIC_CERTIFICATE_FINGERPRINT,
+  };
+}
 
 @Injectable()
 export class CertificateValidationService {
@@ -18,13 +43,15 @@ export class CertificateValidationService {
     expectedDoctorId: number,
   ): ValidatedSigningCertificate {
     try {
+      const trustAnchor = resolveAcademicTrustAnchor();
+
       if (
         !Number.isSafeInteger(expectedDoctorId) ||
         expectedDoctorId <= 0 ||
         !Number.isSafeInteger(data.certificateId) ||
         data.certificateId <= 0 ||
         data.doctorId !== expectedDoctorId ||
-        expectedDoctorId !== ACADEMIC_DOCTOR_ID
+        expectedDoctorId !== trustAnchor.doctorId
       ) {
         this.reject();
       }
@@ -59,7 +86,7 @@ export class CertificateValidationService {
       if (
         !/^[0-9a-f]{64}$/.test(data.fingerprintSha256) ||
         fingerprint !== data.fingerprintSha256 ||
-        fingerprint !== ACADEMIC_CERTIFICATE_FINGERPRINT
+        fingerprint !== trustAnchor.fingerprint
       ) {
         this.reject();
       }

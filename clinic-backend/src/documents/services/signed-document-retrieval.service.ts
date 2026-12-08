@@ -1,4 +1,4 @@
-﻿import {
+import {
   Injectable,
   BadRequestException,
   ForbiddenException,
@@ -8,6 +8,8 @@
 } from '@nestjs/common';
 
 import { QueryFailedError } from 'typeorm';
+import { createHash } from 'node:crypto';
+import { loadEnvironment } from '../../config/env.validation';
 
 import { DocumentDatabaseService } from '../../database/services/document-database.service';
 
@@ -104,10 +106,44 @@ export class SignedDocumentRetrievalService {
       let buffer: Buffer;
 
       try {
-        buffer = await this.storage.read(
-          metadata.storageKey,
-          metadata.contentHash,
-        );
+        const env = loadEnvironment('runtime');
+
+        if (env.NODE_ENV === 'production') {
+          const contentRows = await this.database
+            .getConnection()
+            .query<{ pdf_bytes: Buffer }[]>(
+              `
+                SELECT
+                  clinic_api.get_signed_prescription_content(
+                    $1::integer,
+                    $2::uuid
+                  ) AS pdf_bytes
+              `,
+              [actorId, documentId],
+            );
+
+          if (contentRows.length !== 1) {
+            throw new Error('Invalid binary retrieval response.');
+          }
+
+          buffer = contentRows[0].pdf_bytes;
+
+          if (
+            !Buffer.isBuffer(buffer) ||
+            buffer.length < 100 ||
+            buffer.length > 10 * 1024 * 1024 ||
+            buffer.subarray(0, 5).toString('ascii') !== '%PDF-' ||
+            createHash('sha256').update(buffer).digest('hex') !==
+              metadata.contentHash
+          ) {
+            throw new Error('Database document integrity verification failed.');
+          }
+        } else {
+          buffer = await this.storage.read(
+            metadata.storageKey,
+            metadata.contentHash,
+          );
+        }
       } catch {
         throw new InternalServerErrorException(
           'Stored prescription is unavailable or failed integrity verification.',

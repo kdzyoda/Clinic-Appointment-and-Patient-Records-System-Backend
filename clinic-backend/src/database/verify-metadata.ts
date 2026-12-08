@@ -24,6 +24,7 @@ const expectedEntities = [
   // Documents schema
   'documents.doctor_certificates',
   'documents.prescription_documents',
+  'documents.prescription_document_contents',
 
   // Audit schema
   'audit.audit_logs',
