@@ -1,4 +1,4 @@
-﻿import {
+import {
   Injectable,
   Logger,
   OnModuleInit,
@@ -41,7 +41,7 @@ export class AuditWriterDatabaseService
       if (
         !identity ||
         identity.username !== 'clinic_audit_writer' ||
-        identity.database_name !== 'clinic_db_dev'
+        identity.database_name !== this.dataSource.options.database
       ) {
         throw new Error('Unexpected AUDIT_WRITER database identity');
       }

@@ -1,4 +1,4 @@
-﻿import {
+import {
   Injectable,
   Logger,
   OnModuleInit,
@@ -36,7 +36,7 @@ export class OpsDatabaseService implements OnModuleInit, OnModuleDestroy {
       if (
         identity.length !== 1 ||
         identity[0].username !== 'clinic_ops_runtime' ||
-        identity[0].database_name !== 'clinic_db_dev'
+        identity[0].database_name !== this.dataSource.options.database
       ) {
         throw new Error('OPS database identity mismatch');
       }

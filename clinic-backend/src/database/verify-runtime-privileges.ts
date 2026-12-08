@@ -151,7 +151,7 @@ async function verifyAccount(
 
     if (
       identity.username !== expectedUsername ||
-      identity.database_name !== 'clinic_db_dev'
+      identity.database_name !== env.DB_NAME
     ) {
       console.error(`[FAIL] ${account}: connection identity mismatch`);
       return false;

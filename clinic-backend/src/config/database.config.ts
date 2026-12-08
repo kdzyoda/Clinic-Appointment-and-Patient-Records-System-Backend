@@ -1,4 +1,4 @@
-import type { DataSourceOptions } from 'typeorm';
+﻿import type { DataSourceOptions } from 'typeorm';
 
 import {
   Environment,
@@ -8,7 +8,6 @@ import {
   validateEnvironment,
 } from './env.validation';
 
-// Restrict TypeORM configuration to PostgreSQL only.
 export type PostgresDatabaseOptions = Extract<
   DataSourceOptions,
   { type: 'postgres' }
@@ -19,6 +18,14 @@ function createDatabaseOptions(
   username: string,
   password: string,
 ): PostgresDatabaseOptions {
+  const ssl =
+    requireValue(env, 'DB_SSL') === 'true'
+      ? {
+          rejectUnauthorized: true,
+          ...(env.DB_SSL_CA ? { ca: env.DB_SSL_CA } : {}),
+        }
+      : false;
+
   return {
     type: 'postgres',
 
@@ -29,20 +36,15 @@ function createDatabaseOptions(
     username,
     password,
 
-    ssl: false,
+    ssl,
+
     uuidExtension: 'pgcrypto',
     installExtensions: false,
 
-    // Prevent automatic database schema changes.
     synchronize: false,
-
-    // Prevent automatic schema deletion.
     dropSchema: false,
-
-    // Require deliberate migration execution.
     migrationsRun: false,
 
-    // Prevent routine SQL parameter logging.
     logging: false,
 
     entities: [],

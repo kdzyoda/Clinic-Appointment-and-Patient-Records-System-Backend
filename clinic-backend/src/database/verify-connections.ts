@@ -37,7 +37,8 @@ async function verifyConnection(
 
     if (
       identity?.username !== expectedUser ||
-      identity?.database_name !== 'clinic_db_dev'
+      identity?.database_name !==
+        ('database' in options ? options.database : undefined)
     ) {
       throw new Error('Unexpected database connection identity.');
     }

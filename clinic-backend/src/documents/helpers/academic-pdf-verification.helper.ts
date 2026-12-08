@@ -1,4 +1,9 @@
-﻿import assert from 'node:assert/strict';
+import {
+  resolveOpenSslExecutable,
+  verifyOpenSslExecutable,
+} from '../../config/openssl.config';
+
+import assert from 'node:assert/strict';
 import { X509Certificate } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
@@ -147,8 +152,9 @@ export function verifyAcademicPdf(
     writeFileSync(certificatePath, certificate.publicCertificate, {
       flag: 'wx',
     });
+    const openssl = resolveOpenSslExecutable();
 
-    const openssl = 'C:\\Program Files\\Git\\usr\\bin\\openssl.exe';
+    verifyOpenSslExecutable(openssl);
 
     const commonArguments = [
       'cms',

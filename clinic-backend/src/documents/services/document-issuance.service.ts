@@ -1,4 +1,10 @@
-﻿import {
+import { loadEnvironment } from '../../config/env.validation';
+import {
+  resolveDocumentStorageRoot,
+  resolveCmsVerificationDirectory,
+} from '../../config/document.config';
+
+import {
   Injectable,
   BadRequestException,
   ForbiddenException,
@@ -109,11 +115,7 @@ export class DocumentIssuanceService {
     draft: PrescriptionDocumentDraft,
     contentHash: string,
   ): Promise<void> {
-    const localAppData = process.env.LOCALAPPDATA;
-
-    if (!localAppData) {
-      throw new Error('Storage reconciliation required.');
-    }
+    const env = loadEnvironment('runtime');
 
     // Confirm that the file still matches the
     // artifact created by this transaction.
@@ -121,9 +123,7 @@ export class DocumentIssuanceService {
     await this.storage.read(draft.storageKey, contentHash);
 
     const filePath = join(
-      localAppData,
-      'ClinicBackend',
-      'private-documents',
+      resolveDocumentStorageRoot(env),
       'prescriptions',
       `${draft.documentId}.pdf`,
     );
@@ -152,13 +152,7 @@ export class DocumentIssuanceService {
       throw new BadRequestException('Invalid academic signing credentials.');
     }
 
-    const localAppData = process.env.LOCALAPPDATA;
-
-    if (!localAppData) {
-      throw new InternalServerErrorException(
-        'Academic signing environment unavailable.',
-      );
-    }
+    const env = loadEnvironment('runtime');
 
     // Obtain authorization and render before
     // opening the issuance transaction.
@@ -180,11 +174,9 @@ export class DocumentIssuanceService {
       );
     }
 
-    const privateSigningDirectory = join(
-      localAppData,
-      'ClinicBackend',
-      'private-signing',
-      `doctor-${certificate.doctorId}`,
+    const privateSigningDirectory = resolveCmsVerificationDirectory(
+      env,
+      certificate.doctorId,
     );
 
     const runner = this.database.getConnection().createQueryRunner();

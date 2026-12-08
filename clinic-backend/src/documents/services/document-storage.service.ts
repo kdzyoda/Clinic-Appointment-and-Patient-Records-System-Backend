@@ -1,4 +1,10 @@
-﻿import {
+import { loadEnvironment } from '../../config/env.validation';
+import {
+  resolveDocumentStorageRoot,
+  verifyPrivateStorageRoot,
+} from '../../config/document.config';
+
+import {
   Injectable,
   BadRequestException,
   ConflictException,
@@ -26,13 +32,13 @@ export class DocumentStorageService {
   private readonly root: string;
 
   constructor() {
-    const localAppData = process.env.LOCALAPPDATA;
+    const env = loadEnvironment('runtime');
 
-    if (!localAppData) {
-      throw new Error('Private document storage is unavailable.');
+    this.root = resolveDocumentStorageRoot(env);
+
+    if (env.NODE_ENV === 'production') {
+      verifyPrivateStorageRoot(this.root);
     }
-
-    this.root = resolve(localAppData, 'ClinicBackend', 'private-documents');
   }
 
   private sha256(buffer: Buffer): string {

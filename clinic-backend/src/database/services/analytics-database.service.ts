@@ -1,4 +1,4 @@
-﻿import {
+import {
   Injectable,
   Logger,
   OnModuleInit,
@@ -39,7 +39,7 @@ export class AnalyticsDatabaseService implements OnModuleInit, OnModuleDestroy {
       if (
         !identity ||
         identity.username !== 'clinic_analytics_reader' ||
-        identity.database_name !== 'clinic_db_dev'
+        identity.database_name !== this.dataSource.options.database
       ) {
         throw new Error('Unexpected ANALYTICS database identity');
       }

@@ -1,4 +1,4 @@
-﻿import 'reflect-metadata';
+import 'reflect-metadata';
 
 import {
   Injectable,
@@ -38,7 +38,7 @@ export class AuthDatabaseService implements OnModuleInit, OnModuleDestroy {
       if (
         identity.length !== 1 ||
         identity[0].username !== 'clinic_auth_runtime' ||
-        identity[0].database_name !== 'clinic_db_dev'
+        identity[0].database_name !== this.dataSource.options.database
       ) {
         throw new Error('Database identity mismatch');
       }
