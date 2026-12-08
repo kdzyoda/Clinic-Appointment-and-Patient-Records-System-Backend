@@ -1,4 +1,4 @@
-﻿import migrationDataSource from './data-sources/migration.data-source';
+import migrationDataSource from './data-sources/migration.data-source';
 
 const expectedEntities = [
   // IAM schema
@@ -24,6 +24,10 @@ const expectedEntities = [
   // Documents schema
   'documents.doctor_certificates',
   'documents.prescription_documents',
+
+  // Audit schema
+  'audit.audit_logs',
+  'audit.appointment_status_history',
 ];
 
 async function main(): Promise<void> {
@@ -36,9 +40,7 @@ async function main(): Promise<void> {
 
     let passed = 0;
 
-    console.log(
-      'IAM, CLINIC, CLINICAL AND DOCUMENTS ENTITY METADATA VERIFICATION',
-    );
+    console.log('CLINIQ ALL DATABASE ENTITY METADATA VERIFICATION');
     console.log('----------------------------------------');
 
     for (const expected of expectedEntities) {

@@ -28,6 +28,10 @@ import { Prescription } from '../entities/clinical/prescription.entity';
 import { DoctorCertificateEntity } from '../entities/documents/doctor-certificate.entity';
 import { PrescriptionDocumentEntity } from '../entities/documents/prescription-document.entity';
 
+// Audit entities
+import { AuditLogEntity } from '../entities/audit/audit-log.entity';
+import { AppointmentStatusHistoryEntity } from '../entities/audit/appointment-status-history.entity';
+
 const migrationDataSource = new DataSource({
   ...createMigrationDatabaseOptions(),
 
@@ -59,6 +63,10 @@ const migrationDataSource = new DataSource({
     // Documents schema
     DoctorCertificateEntity,
     PrescriptionDocumentEntity,
+
+    // Audit schema
+    AuditLogEntity,
+    AppointmentStatusHistoryEntity,
   ],
 
   migrations: [join(__dirname, '../migrations/*.{ts,js}')],

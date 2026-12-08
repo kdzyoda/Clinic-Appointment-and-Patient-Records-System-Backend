@@ -1,4 +1,4 @@
-﻿import {
+import {
   Injectable,
   UnauthorizedException,
   OnModuleInit,
@@ -8,6 +8,8 @@ import { JwtService } from '@nestjs/jwt';
 import { randomBytes } from 'node:crypto';
 
 import { AuthDatabaseService } from '../database/services/auth-database.service';
+import { AuditWriterDatabaseService } from '../database/services/audit-writer-database.service';
+import { Logger } from '@nestjs/common';
 
 import { PasswordService } from './services/password.service';
 import { LoginDto } from './dto/login.dto';
@@ -41,6 +43,7 @@ export class AuthService implements OnModuleInit {
     private readonly database: AuthDatabaseService,
     private readonly passwords: PasswordService,
     private readonly jwt: JwtService,
+    private readonly auditWriter: AuditWriterDatabaseService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -61,6 +64,37 @@ export class AuthService implements OnModuleInit {
       lastName: staff.last_name,
       role: staff.role,
     };
+  }
+
+  private readonly auditLogger = new Logger(AuthService.name);
+
+  private async recordAuthenticationEvent(
+    actorId: number | null,
+    event: 'auth.login.succeeded' | 'auth.login.failed',
+  ): Promise<void> {
+    try {
+      const rows = await this.auditWriter
+        .getConnection()
+        .query<{ audit_id: string }[]>(
+          `
+          SELECT clinic_api.record_auth_event(
+            $1::integer,
+            $2::text
+          ) AS audit_id
+          `,
+          [actorId, event],
+        );
+
+      if (
+        rows.length !== 1 ||
+        typeof rows[0]?.audit_id !== 'string' ||
+        !/^[1-9][0-9]*$/.test(rows[0].audit_id)
+      ) {
+        throw new Error('Invalid audit recording response');
+      }
+    } catch {
+      this.auditLogger.error('Authentication audit event recording failed');
+    }
   }
 
   async login(dto: LoginDto) {
@@ -100,6 +134,8 @@ export class AuthService implements OnModuleInit {
       !staff.is_active ||
       !this.isValidRole(staff.role)
     ) {
+      await this.recordAuthenticationEvent(null, 'auth.login.failed');
+
       throw new UnauthorizedException('Invalid email or password');
     }
 
@@ -142,6 +178,8 @@ export class AuthService implements OnModuleInit {
       !currentStaff.is_active ||
       !this.isValidRole(currentStaff.role)
     ) {
+      await this.recordAuthenticationEvent(null, 'auth.login.failed');
+
       throw new UnauthorizedException('Invalid email or password');
     }
 
@@ -152,6 +190,11 @@ export class AuthService implements OnModuleInit {
     };
 
     const accessToken = await this.jwt.signAsync(payload);
+
+    await this.recordAuthenticationEvent(
+      currentStaff.user_id,
+      'auth.login.succeeded',
+    );
 
     return {
       accessToken,

@@ -10,6 +10,7 @@ import { ClinicModule } from './clinic/clinic.module';
 import { ClinicalModule } from './clinical/clinical.module';
 import { DocumentsModule } from './documents/documents.module';
 import { AnalyticsModule } from './analytics/analytics.module';
+import { AuditModule } from './audit/audit.module';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { AnalyticsModule } from './analytics/analytics.module';
     ClinicalModule,
     DocumentsModule,
     AnalyticsModule,
+    AuditModule,
   ],
   controllers: [AppController],
   providers: [AppService],

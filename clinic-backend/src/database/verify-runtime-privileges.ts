@@ -85,9 +85,29 @@ const expectedDocumentPrivileges = new Set<string>([
 const expectedAnalyticsPrivileges = new Set<string>([
   'schema:clinic_api:USAGE',
   'function:clinic_api.get_analytics_report(p_actor_id integer, p_report text, p_from date, p_to date):EXECUTE',
+  'function:clinic_api.get_security_events_summary(p_actor_id integer, p_from date, p_to date):EXECUTE',
+]);
+
+const expectedAuditWriterPrivileges = new Set<string>([
+  'schema:clinic_api:USAGE',
+  'function:clinic_api.record_auth_event(p_actor_id integer, p_event text):EXECUTE',
+]);
+
+const expectedAuditReaderPrivileges = new Set<string>([
+  'schema:clinic_api:USAGE',
+  'function:clinic_api.list_audit_events(p_actor_id integer, p_limit integer, p_offset integer):EXECUTE',
+  'function:clinic_api.get_appointment_status_history(p_actor_id integer, p_appointment_id integer):EXECUTE',
 ]);
 
 function expectedPrivileges(account: RuntimeAccount): Set<string> {
+  if (account === 'AUDIT_WRITER') {
+    return new Set(expectedAuditWriterPrivileges);
+  }
+
+  if (account === 'AUDIT_READER') {
+    return new Set(expectedAuditReaderPrivileges);
+  }
+
   if (account === 'ANALYTICS') {
     return new Set(expectedAnalyticsPrivileges);
   }
