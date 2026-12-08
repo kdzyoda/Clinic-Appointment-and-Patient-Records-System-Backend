@@ -61,4 +61,6 @@ USER node
 
 EXPOSE 10000
 
-CMD ["node", "dist/main.js"]
+# Recreate private temporary storage on every container startup.
+# Retain non-root execution and existing application validation.
+CMD ["sh", "-c", "set -eu; umask 077; mkdir -p -m 0700 /tmp/cliniq-private-documents /tmp/cliniq-private-documents/prescriptions; exec node dist/main.js"]
