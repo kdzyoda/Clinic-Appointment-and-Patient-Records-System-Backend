@@ -20,7 +20,12 @@ describe('AppController (e2e)', () => {
     return request(app.getHttpServer())
       .get('/')
       .expect(200)
-      .expect('Hello World!');
+      .expect('Content-Type', /text\/html/)
+      .expect('Cache-Control', 'no-store')
+      .expect((response) => {
+        expect(response.text).toContain('<title>CliniQ | Backend API</title>');
+        expect(response.text).toContain('HTTP application responding');
+      });
   });
 
   afterEach(async () => {

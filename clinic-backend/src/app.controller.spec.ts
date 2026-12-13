@@ -15,8 +15,11 @@ describe('AppController', () => {
   });
 
   describe('root', () => {
-    it('should return "Hello World!"', () => {
-      expect(appController.getHello()).toBe('Hello World!');
+    it('should return the CliniQ public status page', () => {
+      const html = appController.getStatusPage();
+      expect(html).toContain('<title>CliniQ | Backend API</title>');
+      expect(html).toContain('HTTP application responding');
+      expect(html).toContain('does not perform a database health check');
     });
   });
 });
