@@ -56,6 +56,6 @@ npm run test:e2e
 
 ## Deployment and project limits
 
-The acceptance notes document a provisioned Render PostgreSQL database. At the latest documented deployment checkpoint, the public NestJS API service and frontend integration were still pending. Public access therefore depends on completing and verifying those deployment steps. Production configuration requires TLS, restricted database identities, injected secrets, and an explicit allowed CORS origin.
+The public API is deployed on Render: [https://cliniq-backend-anx1.onrender.com/](https://cliniq-backend-anx1.onrender.com/). Production configuration requires TLS, restricted database identities, injected secrets, and an explicit allowed CORS origin.
 
 This is an academic backend using synthetic demonstration data. It is not a certified production electronic health record, and the current academic signing certificate does not establish PNPKI trust or legal validity for prescriptions. See the acceptance reports for tested behavior and remaining limitations.
