@@ -85,14 +85,14 @@ onMounted(loadAdminAnalytics)
 <template>
   <div>
     <PageHeader
-      eyebrow="CLINIQ · LIVE WORKSPACE"
-      :title="`Authenticated as ${store.displayName}`"
-      subtitle="Connected to NestJS backend using a tab-scoped 15-minute JWT."
+      eyebrow="CLINIC OVERVIEW"
+      :title="`Welcome, ${store.displayName}`"
+      subtitle="Live clinic operations, schedule overview, and role workspace."
     >
       <template #actions>
         <button type="button" class="btn btn-primary" :disabled="verifying" @click="reverify">
           <RefreshCw :size="16" aria-hidden="true" />
-          {{ verifying ? 'Verifying...' : 'Verify /auth/me' }}
+          {{ verifying ? 'Refreshing...' : 'Refresh Overview' }}
         </button>
       </template>
     </PageHeader>
@@ -101,15 +101,15 @@ onMounted(loadAdminAnalytics)
       <article class="stat tone-mint">
         <span class="stat-icon"><ShieldCheck :size="20" aria-hidden="true" /></span>
         <strong class="stat-value">{{ store.role }}</strong>
-        <span class="stat-label">Backend-verified role</span>
-        <small>User ID #{{ store.currentUser?.userId }} · {{ store.userEmail }}</small>
+        <span class="stat-label">Active Role</span>
+        <small>{{ store.userEmail }}</small>
       </article>
 
       <article class="stat tone-sky">
         <span class="stat-icon"><CheckCircle2 :size="20" aria-hidden="true" /></span>
-        <strong class="stat-value">15-Min JWT</strong>
-        <span class="stat-label">Tab-scoped session</span>
-        <small>Expires at {{ expiresLabel }} (900s TTL)</small>
+        <strong class="stat-value">Active</strong>
+        <span class="stat-label">Workspace Session</span>
+        <small>Auto-expires at {{ expiresLabel }}</small>
       </article>
 
       <template v-if="isAdmin && overview">
@@ -136,7 +136,7 @@ onMounted(loadAdminAnalytics)
         <header class="card-head">
           <div>
             <h2><Activity :size="16" aria-hidden="true" /> Appointment Status Summary</h2>
-            <p class="muted">GET /analytics/appointments/status-summary</p>
+            <p class="muted">Distribution across current appointment lifecycle stages</p>
           </div>
         </header>
         <div class="table-wrap">
@@ -157,7 +157,7 @@ onMounted(loadAdminAnalytics)
         <header class="card-head">
           <div>
             <h2><Stethoscope :size="16" aria-hidden="true" /> Doctor Workload</h2>
-            <p class="muted">GET /analytics/doctors/workload</p>
+            <p class="muted">Appointment volume and completion breakdown by physician</p>
           </div>
         </header>
         <div class="table-wrap">
@@ -181,7 +181,7 @@ onMounted(loadAdminAnalytics)
         <header class="card-head">
           <div>
             <h2>Specialty Demand</h2>
-            <p class="muted">GET /analytics/specialties/demand</p>
+            <p class="muted">Demand and completion metrics across medical specialties</p>
           </div>
         </header>
         <div class="table-wrap">
@@ -203,7 +203,7 @@ onMounted(loadAdminAnalytics)
         <header class="card-head">
           <div>
             <h2>Date-Range Trends</h2>
-            <p class="muted">GET /analytics/appointments/daily, /monthly, and /patients/registration-trends</p>
+            <p class="muted">Daily, monthly, and patient registration activity</p>
           </div>
           <form style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;" @submit.prevent="loadAdminAnalytics">
             <input v-model="dateRange.from" class="input" type="date" required />
@@ -246,17 +246,32 @@ onMounted(loadAdminAnalytics)
     <section class="card" style="margin-top: 1rem;">
       <header class="card-head">
         <div>
-          <h2>Security Controls Active</h2>
+          <h2>Quick Workspace Access</h2>
           <p class="muted">
-            Backend-first integration is active. Your 15-minute JWT is validated against <code>GET /auth/me</code> on reload and clears automatically on expiry, sign-out, or tab close.
+            Jump directly to your primary clinic workflows. Your session automatically locks after 15 minutes of inactivity or when closing this tab.
           </p>
         </div>
       </header>
-      <ul style="padding-left: 1.25rem; line-height: 1.7;">
-        <li>Authentication uses <code>POST /auth/login</code> and <code>GET /auth/me</code> only.</li>
-        <li>Manual role selection and client-side role switching are disabled.</li>
-        <li>Routes are strictly gated by backend role; staff-account CRUD remains disabled per backend scope.</li>
-      </ul>
+      <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+        <NuxtLink v-if="store.role === 'Receptionist' || store.role === 'Doctor'" to="/appointments" class="btn btn-primary">
+          Open Appointments
+        </NuxtLink>
+        <NuxtLink v-if="store.role === 'Receptionist'" to="/patients" class="btn btn-ghost">
+          Patient Registry
+        </NuxtLink>
+        <NuxtLink v-if="store.role === 'Doctor'" to="/records" class="btn btn-ghost">
+          Medical Records &amp; Rx
+        </NuxtLink>
+        <NuxtLink v-if="isAdmin" to="/audits" class="btn btn-primary">
+          Audit &amp; Security Logs
+        </NuxtLink>
+        <NuxtLink to="/doctors" class="btn btn-ghost">
+          Doctors Directory
+        </NuxtLink>
+        <NuxtLink to="/schedules" class="btn btn-ghost">
+          Clinic Schedules
+        </NuxtLink>
+      </div>
     </section>
   </div>
 </template>

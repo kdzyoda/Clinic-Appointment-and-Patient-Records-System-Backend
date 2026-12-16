@@ -60,14 +60,14 @@ function forgot() {
 
         <label class="field">
           <span>Email address</span>
-          <input v-model="email" class="input" type="email" autocomplete="username" placeholder="name@clinic.example" required />
+          <input v-model="email" class="input" type="email" autocomplete="username" placeholder="Enter your clinic email" required />
         </label>
         <label class="field">
           <span>Password</span>
           <input v-model="password" class="input" type="password" autocomplete="current-password" required />
         </label>
         <div class="login-row">
-          <span class="muted small">Tab-scoped 15-min JWT session</span>
+          <span class="muted small">15-minute secure session</span>
           <button type="button" class="link" @click="forgot">Forgot password?</button>
         </div>
 

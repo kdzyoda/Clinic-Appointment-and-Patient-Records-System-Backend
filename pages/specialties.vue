@@ -19,7 +19,7 @@ onMounted(load)
     <PageHeader
       eyebrow="CLINIC CATALOG"
       title="Medical Specialties"
-      subtitle="Read-only catalog from GET /clinic/specialties."
+      subtitle="Clinical departments and specialty services available at the clinic."
     >
       <template #actions>
         <button type="button" class="btn btn-ghost" :disabled="live.loading" @click="load">

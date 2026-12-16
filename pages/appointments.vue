@@ -10,9 +10,29 @@ const error = ref('')
 const bookOpen = ref(false)
 const rescheduleTarget = ref<BackendAppointment | null>(null)
 const saving = ref(false)
+const statusFilter = ref<string>('all')
+const searchQuery = ref('')
 
 const isReceptionist = computed(() => clinic.role === 'Receptionist')
 const isDoctor = computed(() => clinic.role === 'Doctor')
+
+const STATUS_FILTERS = [
+  { code: 'all', label: 'All' },
+  { code: 'scheduled', label: 'Scheduled' },
+  { code: 'checked_in', label: 'Checked In' },
+  { code: 'in_progress', label: 'In Progress' },
+  { code: 'completed', label: 'Completed' },
+  { code: 'cancelled', label: 'Cancelled' }
+]
+
+const filteredAppointments = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase()
+  return live.appointments.filter((a) => {
+    if (statusFilter.value !== 'all' && a.status_code !== statusFilter.value) return false
+    if (!q) return true
+    return `${a.appointment_id} ${a.patient_first_name} ${a.patient_last_name} ${a.patient_number} ${a.doctor_first_name} ${a.doctor_last_name}`.toLowerCase().includes(q)
+  })
+})
 
 const REASON_PRESETS = [
   'General Consultation',
@@ -137,7 +157,7 @@ onMounted(load)
     <PageHeader
       eyebrow="CLINIC SCHEDULE"
       title="Appointments"
-      subtitle="Live appointments from /clinic/appointments."
+      subtitle="Manage clinic bookings, check-ins, consultations, and completion status."
     >
       <template #actions>
         <button type="button" class="btn btn-ghost" :disabled="live.loading" @click="load">
@@ -152,6 +172,22 @@ onMounted(load)
     <p v-if="error" class="notice notice-error" role="alert">{{ error }}</p>
 
     <section class="card">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.75rem;">
+        <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+          <button
+            v-for="f in STATUS_FILTERS"
+            :key="f.code"
+            type="button"
+            class="btn"
+            :class="statusFilter === f.code ? 'btn-primary' : 'btn-ghost'"
+            style="padding: 0.3rem 0.65rem; font-size: 0.8rem;"
+            @click="statusFilter = f.code"
+          >
+            {{ f.label }}
+          </button>
+        </div>
+        <input v-model="searchQuery" class="input" style="max-width: 280px;" type="search" placeholder="Search patient, doctor, or #ID..." />
+      </div>
       <div class="table-wrap">
         <table class="data">
           <thead>
@@ -165,7 +201,7 @@ onMounted(load)
             </tr>
           </thead>
           <tbody>
-            <tr v-for="a in live.appointments" :key="a.appointment_id">
+            <tr v-for="a in filteredAppointments" :key="a.appointment_id">
               <td>#{{ a.appointment_id }}</td>
               <td>{{ formatScheduled(a.scheduled_at) }}</td>
               <td>
@@ -283,6 +319,7 @@ onMounted(load)
         <label class="field">
           <span>Time (Asia/Manila)</span>
           <input v-model="bookForm.time" class="input" type="time" required />
+          <small class="muted">Clinic hours: Monday – Saturday, 8:00 AM – 5:00 PM.</small>
         </label>
         <div class="field">
           <span>Visit Purpose / Test Type (quick select or type custom)</span>
@@ -319,6 +356,7 @@ onMounted(load)
         <label class="field">
           <span>New Time (Asia/Manila)</span>
           <input v-model="rescheduleForm.time" class="input" type="time" required />
+          <small class="muted">Clinic hours: Monday – Saturday, 8:00 AM – 5:00 PM.</small>
         </label>
         <div style="display: flex; justify-content: flex-end; gap: 0.5rem;">
           <button type="button" class="btn btn-ghost" @click="rescheduleTarget = null">Cancel</button>

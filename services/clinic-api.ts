@@ -78,235 +78,49 @@ export function registerUnauthorizedHandler(handler: () => void): void {
 type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE'
 type Query = Record<string, string | number | undefined>
 
-function extractErrorMessage(err: unknown): { status: number; message: string } {
-  const fetchErr = err as { statusCode?: number; status?: number; data?: { message?: string | string[] }; message?: string }
-  const status = fetchErr?.statusCode ?? fetchErr?.status ?? 0
-  const raw = fetchErr?.data?.message
-
+function mapStatusMessage(status: number, raw: unknown): string {
   if (status === 401) {
-    async function requestBlob(url: string): Promise<Blob> {
-    if (!hasActiveSession()) {
-      unauthorizedHandler?.()
-      throw new ApiError(401, 'Your session has expired. Please sign in again.')
-    }
-    try {
-      return await $fetch<Blob>(url, {
-        baseURL,
-        method: 'GET',
-        responseType: 'blob',
-        headers: {
-          Accept: 'application/pdf',
-          Authorization: `Bearer ${accessToken}`
-        }
-      })
-    } catch (err) {
-      const { status, message } = extractErrorMessage(err)
-      if (status === 401) {
-        clearSessionToken()
-        unauthorizedHandler?.()
-      }
-      throw new ApiError(status, message)
-    }
-  }
-
-  return { status, message: typeof raw === 'string' ? raw : 'Invalid credentials or expired session.' }
+    return typeof raw === 'string' ? raw : 'Invalid credentials or your session has expired.'
   }
   if (status === 403) {
-    async function requestBlob(url: string): Promise<Blob> {
-    if (!hasActiveSession()) {
-      unauthorizedHandler?.()
-      throw new ApiError(401, 'Your session has expired. Please sign in again.')
-    }
-    try {
-      return await $fetch<Blob>(url, {
-        baseURL,
-        method: 'GET',
-        responseType: 'blob',
-        headers: {
-          Accept: 'application/pdf',
-          Authorization: `Bearer ${accessToken}`
-        }
-      })
-    } catch (err) {
-      const { status, message } = extractErrorMessage(err)
-      if (status === 401) {
-        clearSessionToken()
-        unauthorizedHandler?.()
-      }
-      throw new ApiError(status, message)
-    }
-  }
-
-  return { status, message: 'You do not have permission to perform this action.' }
+    return 'You do not have permission to perform this action.'
   }
   if (status === 404) {
-    async function requestBlob(url: string): Promise<Blob> {
-    if (!hasActiveSession()) {
-      unauthorizedHandler?.()
-      throw new ApiError(401, 'Your session has expired. Please sign in again.')
-    }
-    try {
-      return await $fetch<Blob>(url, {
-        baseURL,
-        method: 'GET',
-        responseType: 'blob',
-        headers: {
-          Accept: 'application/pdf',
-          Authorization: `Bearer ${accessToken}`
-        }
-      })
-    } catch (err) {
-      const { status, message } = extractErrorMessage(err)
-      if (status === 401) {
-        clearSessionToken()
-        unauthorizedHandler?.()
-      }
-      throw new ApiError(status, message)
-    }
-  }
-
-  return { status, message: 'The requested resource was not found.' }
+    return 'The requested record could not be found.'
   }
   if (status === 409) {
-    async function requestBlob(url: string): Promise<Blob> {
-    if (!hasActiveSession()) {
-      unauthorizedHandler?.()
-      throw new ApiError(401, 'Your session has expired. Please sign in again.')
-    }
-    try {
-      return await $fetch<Blob>(url, {
-        baseURL,
-        method: 'GET',
-        responseType: 'blob',
-        headers: {
-          Accept: 'application/pdf',
-          Authorization: `Bearer ${accessToken}`
-        }
-      })
-    } catch (err) {
-      const { status, message } = extractErrorMessage(err)
-      if (status === 401) {
-        clearSessionToken()
-        unauthorizedHandler?.()
-      }
-      throw new ApiError(status, message)
-    }
-  }
-
-  return { status, message: typeof raw === 'string' ? raw : 'This action conflicts with existing clinic records.' }
+    return typeof raw === 'string' ? raw : 'This action conflicts with existing clinic records.'
   }
   if (status === 429) {
-    async function requestBlob(url: string): Promise<Blob> {
-    if (!hasActiveSession()) {
-      unauthorizedHandler?.()
-      throw new ApiError(401, 'Your session has expired. Please sign in again.')
-    }
-    try {
-      return await $fetch<Blob>(url, {
-        baseURL,
-        method: 'GET',
-        responseType: 'blob',
-        headers: {
-          Accept: 'application/pdf',
-          Authorization: `Bearer ${accessToken}`
-        }
-      })
-    } catch (err) {
-      const { status, message } = extractErrorMessage(err)
-      if (status === 401) {
-        clearSessionToken()
-        unauthorizedHandler?.()
-      }
-      throw new ApiError(status, message)
-    }
-  }
-
-  return { status, message: 'Too many requests. Please wait a minute and try again.' }
+    return 'Too many requests. Please wait a moment and try again.'
   }
   if (status === 400 || status === 422) {
-    if (Array.isArray(raw)) return { status, message: raw.join('; ') }
-    if (typeof raw === 'string') return { status, message: raw }
-    async function requestBlob(url: string): Promise<Blob> {
-    if (!hasActiveSession()) {
-      unauthorizedHandler?.()
-      throw new ApiError(401, 'Your session has expired. Please sign in again.')
-    }
-    try {
-      return await $fetch<Blob>(url, {
-        baseURL,
-        method: 'GET',
-        responseType: 'blob',
-        headers: {
-          Accept: 'application/pdf',
-          Authorization: `Bearer ${accessToken}`
-        }
-      })
-    } catch (err) {
-      const { status, message } = extractErrorMessage(err)
-      if (status === 401) {
-        clearSessionToken()
-        unauthorizedHandler?.()
-      }
-      throw new ApiError(status, message)
-    }
-  }
-
-  return { status, message: 'Please check your input and try again.' }
+    if (Array.isArray(raw)) return raw.join('; ')
+    if (typeof raw === 'string') return raw
+    return 'Please review the highlighted information and try again.'
   }
   if (status >= 500) {
-    async function requestBlob(url: string): Promise<Blob> {
-    if (!hasActiveSession()) {
-      unauthorizedHandler?.()
-      throw new ApiError(401, 'Your session has expired. Please sign in again.')
-    }
+    return 'A server error occurred. Please try again shortly.'
+  }
+  return 'Unable to reach the clinic service. Please check your connection and try again.'
+}
+
+async function extractErrorMessage(err: unknown): Promise<{ status: number; message: string }> {
+  const fetchErr = err as { statusCode?: number; status?: number; data?: unknown }
+  const status = fetchErr?.statusCode ?? fetchErr?.status ?? 0
+  let raw: unknown = (fetchErr?.data as { message?: string | string[] } | undefined)?.message
+
+  if (typeof Blob !== 'undefined' && fetchErr?.data instanceof Blob) {
     try {
-      return await $fetch<Blob>(url, {
-        baseURL,
-        method: 'GET',
-        responseType: 'blob',
-        headers: {
-          Accept: 'application/pdf',
-          Authorization: `Bearer ${accessToken}`
-        }
-      })
-    } catch (err) {
-      const { status, message } = extractErrorMessage(err)
-      if (status === 401) {
-        clearSessionToken()
-        unauthorizedHandler?.()
-      }
-      throw new ApiError(status, message)
+      const text = await fetchErr.data.text()
+      const parsed = JSON.parse(text) as { message?: string | string[] }
+      raw = parsed?.message
+    } catch {
+      raw = undefined
     }
   }
 
-  return { status, message: 'A server error occurred. Please try again later.' }
-  }
-  async function requestBlob(url: string): Promise<Blob> {
-    if (!hasActiveSession()) {
-      unauthorizedHandler?.()
-      throw new ApiError(401, 'Your session has expired. Please sign in again.')
-    }
-    try {
-      return await $fetch<Blob>(url, {
-        baseURL,
-        method: 'GET',
-        responseType: 'blob',
-        headers: {
-          Accept: 'application/pdf',
-          Authorization: `Bearer ${accessToken}`
-        }
-      })
-    } catch (err) {
-      const { status, message } = extractErrorMessage(err)
-      if (status === 401) {
-        clearSessionToken()
-        unauthorizedHandler?.()
-      }
-      throw new ApiError(status, message)
-    }
-  }
-
-  return { status, message: 'Unable to reach the backend server. Check your connection and API configuration.' }
+  return { status, message: mapStatusMessage(status, raw) }
 }
 
 export function useClinicApi() {
@@ -336,7 +150,7 @@ export function useClinicApi() {
         headers
       })
     } catch (err) {
-      const { status, message } = extractErrorMessage(err)
+      const { status, message } = await extractErrorMessage(err)
       if (status === 401 && auth) {
         clearSessionToken()
         unauthorizedHandler?.()
@@ -361,7 +175,7 @@ export function useClinicApi() {
         }
       })
     } catch (err) {
-      const { status, message } = extractErrorMessage(err)
+      const { status, message } = await extractErrorMessage(err)
       if (status === 401) {
         clearSessionToken()
         unauthorizedHandler?.()

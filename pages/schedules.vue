@@ -9,6 +9,16 @@ const error = ref('')
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
+function formatScheduleTime(raw: string): string {
+  const [hStr, mStr] = String(raw).split(':')
+  const h = Number(hStr)
+  const m = Number(mStr)
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return raw
+  const suffix = h >= 12 ? 'PM' : 'AM'
+  const hour12 = h % 12 === 0 ? 12 : h % 12
+  return `${hour12}:${String(m).padStart(2, '0')} ${suffix}`
+}
+
 const schedules = computed(() =>
   selectedDoctorId.value ? live.schedulesByDoctor[selectedDoctorId.value] ?? [] : []
 )
@@ -44,7 +54,7 @@ onMounted(loadDoctors)
     <PageHeader
       eyebrow="AVAILABILITY"
       title="Doctor Schedules"
-      subtitle="Weekly clinic hours from GET /clinic/doctors/:doctorId/schedules."
+      subtitle="Weekly consultation hours and clinic availability by physician."
     >
       <template #actions>
         <button type="button" class="btn btn-ghost" :disabled="live.loading" @click="loadSchedules">
@@ -80,8 +90,8 @@ onMounted(loadDoctors)
           <tbody>
             <tr v-for="s in schedules" :key="s.schedule_id">
               <td><strong>{{ DAYS[s.day_of_week] ?? `Day ${s.day_of_week}` }}</strong></td>
-              <td>{{ s.start_time }}</td>
-              <td>{{ s.end_time }}</td>
+              <td>{{ formatScheduleTime(s.start_time) }}</td>
+              <td>{{ formatScheduleTime(s.end_time) }}</td>
               <td>
                 <span class="badge" :class="s.is_available ? 'badge-ok' : 'badge-off'">
                   {{ s.is_available ? 'Available' : 'Unavailable' }}

@@ -19,7 +19,7 @@ onMounted(load)
     <PageHeader
       eyebrow="CLINIC DIRECTORY"
       title="Doctors"
-      subtitle="Active clinic doctors from GET /clinic/doctors."
+      subtitle="Active clinic physicians and their medical specialties."
     >
       <template #actions>
         <button type="button" class="btn btn-ghost" :disabled="live.loading" @click="load">

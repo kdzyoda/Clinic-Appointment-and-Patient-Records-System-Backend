@@ -11,6 +11,15 @@ const modalOpen = ref(false)
 const detailOpen = ref(false)
 const editingId = ref<number | null>(null)
 const saving = ref(false)
+const searchQuery = ref('')
+
+const filteredPatients = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase()
+  if (!q) return live.patients
+  return live.patients.filter((p) =>
+    `${p.first_name} ${p.last_name} ${p.patient_number}`.toLowerCase().includes(q)
+  )
+})
 
 const form = reactive({
   firstName: '',
@@ -103,7 +112,7 @@ onMounted(load)
     <PageHeader
       eyebrow="PATIENT REGISTRY"
       title="Patients"
-      subtitle="Protected patient records from /clinic/patients (Receptionist access)."
+      subtitle="Manage registered patient profiles, demographics, and contact details."
     >
       <template #actions>
         <button type="button" class="btn btn-ghost" :disabled="live.loading" @click="load">
@@ -118,6 +127,10 @@ onMounted(load)
     <p v-if="error" class="notice notice-error" role="alert">{{ error }}</p>
 
     <section class="card">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.75rem;">
+        <input v-model="searchQuery" class="input" style="max-width: 320px;" type="search" placeholder="Search by patient name or ID..." />
+        <span class="muted small">{{ filteredPatients.length }} of {{ live.patients.length }} patients</span>
+      </div>
       <div class="table-wrap">
         <table class="data">
           <thead>
@@ -130,7 +143,7 @@ onMounted(load)
             </tr>
           </thead>
           <tbody>
-            <tr v-for="p in live.patients" :key="p.patient_id">
+            <tr v-for="p in filteredPatients" :key="p.patient_id">
               <td><code>{{ p.patient_number }}</code></td>
               <td><strong>{{ p.last_name }}, {{ p.first_name }}</strong></td>
               <td>{{ String(p.date_of_birth).slice(0, 10) }}</td>
@@ -144,8 +157,8 @@ onMounted(load)
                 </button>
               </td>
             </tr>
-            <tr v-if="!live.loading && live.patients.length === 0">
-              <td colspan="5" class="muted center">No patients registered yet.</td>
+            <tr v-if="!live.loading && filteredPatients.length === 0">
+              <td colspan="5" class="muted center">{{ searchQuery ? 'No matching patients found.' : 'No patients registered yet.' }}</td>
             </tr>
           </tbody>
         </table>

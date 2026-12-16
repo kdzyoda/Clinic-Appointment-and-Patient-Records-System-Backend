@@ -70,7 +70,7 @@ onMounted(load)
     <PageHeader
       eyebrow="ACCOUNTABILITY"
       title="Audit & Security Logs"
-      subtitle="Administrator-only accountability records from /audit/events and /analytics/security-events."
+      subtitle="Administrator audit trail, appointment lifecycle history, and security monitoring."
     >
       <template #actions>
         <button type="button" class="btn btn-ghost" :disabled="loading" @click="load">
@@ -85,7 +85,7 @@ onMounted(load)
       <header class="card-head">
         <div>
           <h2>Appointment Lifecycle History</h2>
-          <p class="muted">Lookup status transitions via GET /audit/appointments/:appointmentId/history</p>
+          <p class="muted">Trace status transitions and clinical milestones for any appointment</p>
         </div>
       </header>
       <form style="display: flex; gap: 0.5rem; flex-wrap: wrap;" @submit.prevent="lookupHistory">
@@ -101,7 +101,7 @@ onMounted(load)
       <header class="card-head">
         <div>
           <h2>Recent Audit Events ({{ events.length }})</h2>
-          <p class="muted">GET /audit/events</p>
+          <p class="muted">Latest clinic and administrative activity</p>
         </div>
       </header>
       <div class="table-wrap">
@@ -135,7 +135,7 @@ onMounted(load)
       <header class="card-head">
         <div>
           <h2>Security Events ({{ securityEvents.length }})</h2>
-          <p class="muted">GET /analytics/security-events ({{ secRange.from }} to {{ secRange.to }})</p>
+          <p class="muted">Authentication and security activity ({{ secRange.from }} to {{ secRange.to }})</p>
         </div>
       </header>
       <div class="table-wrap">

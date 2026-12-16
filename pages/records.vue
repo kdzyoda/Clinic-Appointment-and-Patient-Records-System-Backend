@@ -189,11 +189,12 @@ async function completeCurrentAppointment() {
   saving.value = true
   error.value = ''
   try {
-    await useClinicApi().clinic.completeAppointment(selectedAppointmentId.value)
-    await live.fetchAppointments()
+    const res = await live.transitionAppointment(selectedAppointmentId.value, 'complete')
+    if (!res.ok) {
+      error.value = res.message
+      return
+    }
     clinic.notify('success', 'Appointment marked as Completed. You can now preview the Prescription PDF.')
-  } catch (err) {
-    error.value = err instanceof ApiError ? err.message : 'Unable to complete appointment.'
   } finally {
     saving.value = false
   }
@@ -287,7 +288,7 @@ async function previewPrescriptionPdf() {
 async function downloadSignedPdf() {
   const id = signedDocId.value.trim().toLowerCase()
   if (!UUID_RE.test(id)) {
-    error.value = 'Enter a valid signed document UUID (e.g. from documents.prescription_documents.document_id).'
+    error.value = 'Please enter a valid signed document ID.'
     return
   }
   error.value = ''
@@ -512,15 +513,14 @@ onMounted(loadAppointments)
       <section v-if="prescriptions.length > 0" class="card">
         <header class="card-head">
           <div>
-            <h2>Signed Prescription Retrieval</h2>
+            <h2>Signed Prescription Document</h2>
             <p class="muted">
-              Retrieves an internally-issued signed PDF via <code>GET /documents/prescriptions/:documentId/download</code> using its UUID.
-              (Per backend architecture, PDF signing is an internal service workflow rather than a public HTTP endpoint.)
+              Enter a signed prescription document ID to download the verified PDF for the patient.
             </p>
           </div>
         </header>
         <form style="display: flex; gap: 0.5rem; flex-wrap: wrap;" @submit.prevent="downloadSignedPdf">
-          <input v-model="signedDocId" class="input" style="max-width: 380px;" placeholder="e.g. 550e8400-e29b-41d4-a716-446655440000" />
+          <input v-model="signedDocId" class="input" style="max-width: 380px;" placeholder="Enter signed document ID" />
           <button type="submit" class="btn btn-ghost">Download Signed PDF</button>
         </form>
       </section>
