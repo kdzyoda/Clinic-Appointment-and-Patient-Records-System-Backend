@@ -39,6 +39,8 @@ const expiresLabel = computed(() => {
 async function loadAdminAnalytics() {
   if (!isAdmin.value) return
   analyticsError.value = ''
+  const monthFrom = `${dateRange.from.slice(0, 7)}-01`
+  const monthTo = `${dateRange.to.slice(0, 7)}-01`
   try {
     const api = useClinicApi()
     const [ov, ss, dw, sd, dr, mr, pt] = await Promise.all([
@@ -47,7 +49,7 @@ async function loadAdminAnalytics() {
       api.analytics.doctorsWorkload(),
       api.analytics.specialtiesDemand(),
       api.analytics.daily(dateRange.from, dateRange.to),
-      api.analytics.monthly(dateRange.from, dateRange.to),
+      api.analytics.monthly(monthFrom, monthTo),
       api.analytics.patientRegistrationTrends(dateRange.from, dateRange.to)
     ])
     overview.value = ov

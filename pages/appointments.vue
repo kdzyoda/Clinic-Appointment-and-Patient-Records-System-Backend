@@ -189,7 +189,15 @@ onMounted(load)
     </section>
 
     <ModalShell v-if="bookOpen" title="Book Appointment" @close="bookOpen = false">
-      <form class="stack" @submit.prevent="submitBook">
+      <div v-if="live.patients.length === 0" class="stack">
+        <p class="notice notice-error">No patients are registered in the database yet.</p>
+        <p class="muted">A Receptionist must register a patient before booking an appointment.</p>
+        <div style="display: flex; justify-content: flex-end; gap: 0.5rem;">
+          <button type="button" class="btn btn-ghost" @click="bookOpen = false">Close</button>
+          <NuxtLink to="/patients" class="btn btn-primary" @click="bookOpen = false">Go to Patients</NuxtLink>
+        </div>
+      </div>
+      <form v-else class="stack" @submit.prevent="submitBook">
         <label class="field">
           <span>Patient</span>
           <select v-model.number="bookForm.patientId" class="input" required>
