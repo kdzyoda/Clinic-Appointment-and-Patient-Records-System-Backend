@@ -152,7 +152,7 @@ onMounted(load)
       </div>
     </section>
 
-    <ModalShell v-if="modalOpen" :title="editingId ? 'Edit Patient' : 'Register Patient'" @close="modalOpen = false">
+    <ModalShell :open="modalOpen" :title="editingId ? 'Edit Patient' : 'Register Patient'" @close="modalOpen = false">
       <form class="stack" @submit.prevent="submitForm">
         <label class="field">
           <span>First name</span>
@@ -191,8 +191,8 @@ onMounted(load)
       </form>
     </ModalShell>
 
-    <ModalShell v-if="detailOpen && live.selectedPatient" title="Patient Details" @close="detailOpen = false">
-      <div class="stack">
+    <ModalShell :open="Boolean(detailOpen && live.selectedPatient)" title="Patient Details" @close="detailOpen = false">
+      <div v-if="live.selectedPatient" class="stack">
         <p><strong>Patient #:</strong> <code>{{ live.selectedPatient.patient_number }}</code></p>
         <p><strong>Name:</strong> {{ live.selectedPatient.first_name }} {{ live.selectedPatient.last_name }}</p>
         <p><strong>Date of Birth:</strong> {{ String(live.selectedPatient.date_of_birth).slice(0, 10) }}</p>

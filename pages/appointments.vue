@@ -188,7 +188,7 @@ onMounted(load)
       </div>
     </section>
 
-    <ModalShell v-if="bookOpen" title="Book Appointment" @close="bookOpen = false">
+    <ModalShell :open="bookOpen" title="Book Appointment" @close="bookOpen = false">
       <div v-if="live.patients.length === 0" class="stack">
         <p class="notice notice-error">No patients are registered in the database yet.</p>
         <p class="muted">A Receptionist must register a patient before booking an appointment.</p>
@@ -235,8 +235,8 @@ onMounted(load)
       </form>
     </ModalShell>
 
-    <ModalShell v-if="rescheduleTarget" title="Reschedule Appointment" @close="rescheduleTarget = null">
-      <form class="stack" @submit.prevent="submitReschedule">
+    <ModalShell :open="Boolean(rescheduleTarget)" title="Reschedule Appointment" @close="rescheduleTarget = null">
+      <form v-if="rescheduleTarget" class="stack" @submit.prevent="submitReschedule">
         <p class="muted">Appointment #{{ rescheduleTarget.appointment_id }} — {{ rescheduleTarget.patient_first_name }} {{ rescheduleTarget.patient_last_name }}</p>
         <label class="field">
           <span>New Date</span>
