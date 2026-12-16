@@ -178,6 +178,33 @@ export interface SpecialtyDemandReport {
   demand_appointments: number
   completed_appointments: number
 }
+
+export interface DailyAppointmentReport {
+  appointment_date: string
+  total_appointments: number
+  scheduled: number
+  checked_in: number
+  in_progress: number
+  completed: number
+  cancelled: number
+  no_show: number
+}
+
+export interface MonthlyAppointmentReport {
+  appointment_month: string
+  total_appointments: number
+  scheduled: number
+  checked_in: number
+  in_progress: number
+  completed: number
+  cancelled: number
+  no_show: number
+}
+
+export interface PatientRegistrationReport {
+  registration_date: string
+  registered_patients: number
+}
 export type AppointmentStatus = 'Confirmed' | 'Pending' | 'Completed' | 'Cancelled'
 export type SlotState = 'available' | 'booked' | 'no-office'
 export type DateStatus = 'available' | 'full' | 'no-office' | 'past'

@@ -36,7 +36,7 @@ const items = computed(() => (store.role ? NAV[store.role] : []))
         <ShieldCheck :size="18" aria-hidden="true" />
         <div><strong>Clinic data protected</strong><small>Encrypted workspace</small></div>
       </div>
-      <button type="button" class="nav-link" @click="store.notify('info', 'Settings are not part of this prototype yet.')">
+      <button type="button" class="nav-link" @click="store.notify('info', 'Account settings are managed by your clinic administrator.')">
         <Settings :size="18" aria-hidden="true" /><span>Settings</span>
       </button>
     </div>

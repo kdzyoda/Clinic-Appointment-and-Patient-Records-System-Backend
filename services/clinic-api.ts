@@ -4,8 +4,8 @@ import type {
   AnalyticsOverview, AppointmentStatusReport, AuthenticatedUser, BackendAppointment, BackendAppointmentStatus,
   BackendDoctor, BackendDoctorSchedule, BackendMedicalRecord, BackendPatient, BackendPatientDetail,
   BackendPrescription, BackendSpecialty, CreateAppointmentPayload, CreatePatientPayload, CreatePrescriptionPayload,
-  DoctorWorkloadReport, LifecycleAction, LoginResponse, MedicalRecordPayload, SpecialtyDemandReport,
-  UpdatePatientPayload, UpdatePrescriptionPayload
+  DailyAppointmentReport, DoctorWorkloadReport, LifecycleAction, LoginResponse, MedicalRecordPayload,
+  MonthlyAppointmentReport, PatientRegistrationReport, SpecialtyDemandReport, UpdatePatientPayload, UpdatePrescriptionPayload
 } from '~/types/clinic'
 
 const SESSION_KEY = 'cliniq_session_v1'
@@ -452,9 +452,15 @@ export function useClinicApi() {
     },
     analytics: {
       overview: () => request<AnalyticsOverview>('/analytics/overview'),
+      daily: (from: string, to: string) =>
+        request<DailyAppointmentReport[]>('/analytics/appointments/daily', { query: { from, to } }),
+      monthly: (from: string, to: string) =>
+        request<MonthlyAppointmentReport[]>('/analytics/appointments/monthly', { query: { from, to } }),
       statusSummary: () => request<AppointmentStatusReport[]>('/analytics/appointments/status-summary'),
       doctorsWorkload: () => request<DoctorWorkloadReport[]>('/analytics/doctors/workload'),
-      specialtiesDemand: () => request<SpecialtyDemandReport[]>('/analytics/specialties/demand')
+      specialtiesDemand: () => request<SpecialtyDemandReport[]>('/analytics/specialties/demand'),
+      patientRegistrationTrends: (from: string, to: string) =>
+        request<PatientRegistrationReport[]>('/analytics/patients/registration-trends', { query: { from, to } })
     },
     audit: {
       events: (limit = 50, offset = 0) =>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { FileText, Lock, Plus, RefreshCw, Trash2 } from '@lucide/vue'
+import { FileText, Lock, Pencil, Plus, RefreshCw, Trash2 } from '@lucide/vue'
 import { ApiError, useClinicApi } from '~/services/clinic-api'
 import { useClinicStore } from '~/stores/clinic'
 import { useLiveClinicStore } from '~/stores/liveClinic'
@@ -14,6 +14,7 @@ const loadingRecord = ref(false)
 const saving = ref(false)
 const error = ref('')
 const signedDocId = ref('')
+const editingRxId = ref<number | null>(null)
 
 const recordForm = reactive({
   diagnosis: '',
@@ -133,29 +134,50 @@ async function finalizeRecord() {
   }
 }
 
-async function addPrescription() {
+function startEditRx(rx: BackendPrescription) {
+  editingRxId.value = rx.prescription_id
+  rxForm.medicationName = rx.medication_name
+  rxForm.dosage = rx.dosage
+  rxForm.frequency = rx.frequency
+  rxForm.duration = rx.duration
+  rxForm.instructions = rx.instructions ?? ''
+  rxForm.quantity = rx.quantity ?? ''
+}
+
+function cancelEditRx() {
+  editingRxId.value = null
+  rxForm.medicationName = ''
+  rxForm.dosage = ''
+  rxForm.frequency = ''
+  rxForm.duration = ''
+  rxForm.instructions = ''
+  rxForm.quantity = ''
+}
+
+async function savePrescription() {
   if (!record.value || saving.value || isFinalized.value) return
   saving.value = true
   error.value = ''
   try {
-    await useClinicApi().clinical.createPrescription(record.value.medical_record_id, {
+    const payload = {
       medicationName: rxForm.medicationName.trim(),
       dosage: rxForm.dosage.trim(),
       frequency: rxForm.frequency.trim(),
       duration: rxForm.duration.trim(),
       instructions: rxForm.instructions.trim() || null,
       quantity: rxForm.quantity.trim() || null
-    })
-    rxForm.medicationName = ''
-    rxForm.dosage = ''
-    rxForm.frequency = ''
-    rxForm.duration = ''
-    rxForm.instructions = ''
-    rxForm.quantity = ''
-    clinic.notify('success', 'Prescription item added.')
+    }
+    if (editingRxId.value) {
+      await useClinicApi().clinical.updatePrescription(editingRxId.value, payload)
+      clinic.notify('success', 'Prescription item updated.')
+    } else {
+      await useClinicApi().clinical.createPrescription(record.value.medical_record_id, payload)
+      clinic.notify('success', 'Prescription item added.')
+    }
+    cancelEditRx()
     await loadRecord()
   } catch (err) {
-    error.value = err instanceof ApiError ? err.message : 'Unable to add prescription.'
+    error.value = err instanceof ApiError ? err.message : 'Unable to save prescription.'
   } finally {
     saving.value = false
   }
@@ -316,7 +338,10 @@ onMounted(loadAppointments)
                 <td>{{ rx.frequency }}</td>
                 <td>{{ rx.duration }}</td>
                 <td class="muted">{{ rx.instructions || '—' }}</td>
-                <td>
+                <td style="display: flex; gap: 0.25rem;">
+                  <button v-if="!isFinalized" type="button" class="btn btn-ghost" @click="startEditRx(rx)">
+                    <Pencil :size="14" aria-hidden="true" />
+                  </button>
                   <button v-if="!isFinalized" type="button" class="btn btn-ghost" @click="removePrescription(rx.prescription_id)">
                     <Trash2 :size="14" aria-hidden="true" />
                   </button>
@@ -329,8 +354,8 @@ onMounted(loadAppointments)
           </table>
         </div>
 
-        <form v-if="!isFinalized" class="stack" style="margin-top: 1rem;" @submit.prevent="addPrescription">
-          <h3>Add Prescription Item</h3>
+        <form v-if="!isFinalized" class="stack" style="margin-top: 1rem;" @submit.prevent="savePrescription">
+          <h3>{{ editingRxId ? `Edit Prescription #${editingRxId}` : 'Add Prescription Item' }}</h3>
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem;">
             <label class="field"><span>Medication</span><input v-model="rxForm.medicationName" class="input" required maxlength="255" /></label>
             <label class="field"><span>Dosage</span><input v-model="rxForm.dosage" class="input" required maxlength="255" /></label>
@@ -339,10 +364,11 @@ onMounted(loadAppointments)
             <label class="field"><span>Quantity (opt.)</span><input v-model="rxForm.quantity" class="input" maxlength="100" /></label>
             <label class="field"><span>Instructions (opt.)</span><input v-model="rxForm.instructions" class="input" maxlength="2000" /></label>
           </div>
-          <div>
+          <div style="display: flex; gap: 0.5rem;">
             <button type="submit" class="btn btn-primary" :disabled="saving">
-              <Plus :size="16" aria-hidden="true" /> Add prescription
+              <Plus :size="16" aria-hidden="true" /> {{ editingRxId ? 'Save changes' : 'Add prescription' }}
             </button>
+            <button v-if="editingRxId" type="button" class="btn btn-ghost" @click="cancelEditRx">Cancel</button>
           </div>
         </form>
       </section>

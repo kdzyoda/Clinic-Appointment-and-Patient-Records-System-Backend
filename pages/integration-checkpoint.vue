@@ -3,7 +3,8 @@ import { Activity, CalendarDays, CheckCircle2, RefreshCw, ShieldCheck, Stethosco
 import { ApiError, useClinicApi } from '~/services/clinic-api'
 import { useClinicStore } from '~/stores/clinic'
 import type {
-  AnalyticsOverview, AppointmentStatusReport, DoctorWorkloadReport, SpecialtyDemandReport
+  AnalyticsOverview, AppointmentStatusReport, DailyAppointmentReport, DoctorWorkloadReport,
+  MonthlyAppointmentReport, PatientRegistrationReport, SpecialtyDemandReport
 } from '~/types/clinic'
 
 const store = useClinicStore()
@@ -15,6 +16,14 @@ const overview = ref<AnalyticsOverview | null>(null)
 const statusSummary = ref<AppointmentStatusReport[]>([])
 const workload = ref<DoctorWorkloadReport[]>([])
 const specialtyDemand = ref<SpecialtyDemandReport[]>([])
+const dailyReports = ref<DailyAppointmentReport[]>([])
+const monthlyReports = ref<MonthlyAppointmentReport[]>([])
+const patientTrends = ref<PatientRegistrationReport[]>([])
+
+const dateRange = reactive({
+  from: new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10),
+  to: new Date().toISOString().slice(0, 10)
+})
 
 const isAdmin = computed(() => store.role === 'Admin')
 
@@ -32,16 +41,22 @@ async function loadAdminAnalytics() {
   analyticsError.value = ''
   try {
     const api = useClinicApi()
-    const [ov, ss, dw, sd] = await Promise.all([
+    const [ov, ss, dw, sd, dr, mr, pt] = await Promise.all([
       api.analytics.overview(),
       api.analytics.statusSummary(),
       api.analytics.doctorsWorkload(),
-      api.analytics.specialtiesDemand()
+      api.analytics.specialtiesDemand(),
+      api.analytics.daily(dateRange.from, dateRange.to),
+      api.analytics.monthly(dateRange.from, dateRange.to),
+      api.analytics.patientRegistrationTrends(dateRange.from, dateRange.to)
     ])
     overview.value = ov
     statusSummary.value = ss
     workload.value = dw
     specialtyDemand.value = sd
+    dailyReports.value = dr
+    monthlyReports.value = mr
+    patientTrends.value = pt
   } catch (err) {
     analyticsError.value = err instanceof ApiError ? err.message : 'Unable to load analytics.'
   }
@@ -70,7 +85,7 @@ onMounted(loadAdminAnalytics)
     <PageHeader
       eyebrow="CLINIQ · LIVE WORKSPACE"
       :title="`Authenticated as ${store.displayName}`"
-      subtitle="Connected to NestJS backend using an in-memory 15-minute JWT."
+      subtitle="Connected to NestJS backend using a tab-scoped 15-minute JWT."
     >
       <template #actions>
         <button type="button" class="btn btn-primary" :disabled="verifying" @click="reverify">
@@ -179,6 +194,49 @@ onMounted(loadAdminAnalytics)
               </tr>
             </tbody>
           </table>
+        </div>
+      </section>
+
+      <section class="card">
+        <header class="card-head">
+          <div>
+            <h2>Date-Range Trends</h2>
+            <p class="muted">GET /analytics/appointments/daily, /monthly, and /patients/registration-trends</p>
+          </div>
+          <form style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;" @submit.prevent="loadAdminAnalytics">
+            <input v-model="dateRange.from" class="input" type="date" required />
+            <input v-model="dateRange.to" class="input" type="date" required />
+            <button type="submit" class="btn btn-ghost">Apply range</button>
+          </form>
+        </header>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem;">
+          <div>
+            <h3>Daily Appointments ({{ dailyReports.length }})</h3>
+            <ul class="muted small" style="padding-left: 1.1rem; line-height: 1.6;">
+              <li v-for="d in dailyReports" :key="d.appointment_date">
+                {{ String(d.appointment_date).slice(0, 10) }}: {{ d.total_appointments }} total ({{ d.completed }} completed)
+              </li>
+              <li v-if="dailyReports.length === 0">No appointments in range.</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Monthly Appointments ({{ monthlyReports.length }})</h3>
+            <ul class="muted small" style="padding-left: 1.1rem; line-height: 1.6;">
+              <li v-for="m in monthlyReports" :key="m.appointment_month">
+                {{ String(m.appointment_month).slice(0, 7) }}: {{ m.total_appointments }} total ({{ m.completed }} completed)
+              </li>
+              <li v-if="monthlyReports.length === 0">No monthly data in range.</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Patient Registrations ({{ patientTrends.length }})</h3>
+            <ul class="muted small" style="padding-left: 1.1rem; line-height: 1.6;">
+              <li v-for="p in patientTrends" :key="p.registration_date">
+                {{ String(p.registration_date).slice(0, 10) }}: {{ p.registered_patients }} registered
+              </li>
+              <li v-if="patientTrends.length === 0">No registrations in range.</li>
+            </ul>
+          </div>
         </div>
       </section>
     </div>
