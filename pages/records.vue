@@ -46,6 +46,14 @@ const rxForm = reactive({
 })
 
 const isFinalized = computed(() => Boolean(record.value?.finalized_at))
+const currentAppointment = computed(() =>
+  live.appointments.find((a) => a.appointment_id === selectedAppointmentId.value) ?? null
+)
+const isAppointmentCompleted = computed(() => currentAppointment.value?.status_code === 'completed')
+const canPreviewPrescriptionPdf = computed(
+  () => isFinalized.value && isAppointmentCompleted.value && prescriptions.value.length > 0
+)
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function applyVisitPreset(type: 'consultation' | 'lab' | 'checkup') {
   if (isFinalized.value) return
@@ -248,6 +256,10 @@ function openPdfBlob(blob: Blob) {
 
 async function previewPrescriptionPdf() {
   if (!record.value) return
+  if (!canPreviewPrescriptionPdf.value) {
+    error.value = 'Prescription PDF preview requires a Completed appointment, a finalized medical record, and at least 1 prescription item.'
+    return
+  }
   error.value = ''
   try {
     const blob = await useClinicApi().documents.prescriptionPreview(record.value.medical_record_id)
@@ -258,10 +270,14 @@ async function previewPrescriptionPdf() {
 }
 
 async function downloadSignedPdf() {
-  if (!signedDocId.value.trim()) return
+  const id = signedDocId.value.trim().toLowerCase()
+  if (!UUID_RE.test(id)) {
+    error.value = 'Enter a valid signed document UUID (e.g. from documents.prescription_documents.document_id).'
+    return
+  }
   error.value = ''
   try {
-    const blob = await useClinicApi().documents.signedPrescription(signedDocId.value.trim())
+    const blob = await useClinicApi().documents.signedPrescription(id)
     openPdfBlob(blob)
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : 'Unable to retrieve signed prescription PDF.'
@@ -365,8 +381,14 @@ onMounted(loadAppointments)
               Status: <span class="badge" :class="isFinalized ? 'badge-ok' : ''">{{ isFinalized ? 'Finalized (locked)' : 'Draft' }}</span>
             </p>
           </div>
-          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-            <button type="button" class="btn btn-ghost" @click="previewPrescriptionPdf">
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+            <button
+              type="button"
+              class="btn btn-ghost"
+              :disabled="!canPreviewPrescriptionPdf"
+              :title="canPreviewPrescriptionPdf ? 'Generate printable prescription PDF' : 'Requires Completed appointment + finalized record + at least 1 prescription item'"
+              @click="previewPrescriptionPdf"
+            >
               <FileText :size="16" aria-hidden="true" /> Preview Prescription PDF
             </button>
             <button v-if="!isFinalized" type="button" class="btn btn-primary" :disabled="saving" @click="finalizeRecord">
@@ -465,11 +487,14 @@ onMounted(loadAppointments)
         <header class="card-head">
           <div>
             <h2>Signed Prescription Retrieval</h2>
-            <p class="muted">Retrieve a stored signed PDF via GET /documents/prescriptions/:documentId/download</p>
+            <p class="muted">
+              Retrieves an internally-issued signed PDF via <code>GET /documents/prescriptions/:documentId/download</code> using its UUID.
+              (Per backend architecture, PDF signing is an internal service workflow rather than a public HTTP endpoint.)
+            </p>
           </div>
         </header>
         <form style="display: flex; gap: 0.5rem; flex-wrap: wrap;" @submit.prevent="downloadSignedPdf">
-          <input v-model="signedDocId" class="input" style="max-width: 380px;" placeholder="Enter signed document UUID" />
+          <input v-model="signedDocId" class="input" style="max-width: 380px;" placeholder="e.g. 550e8400-e29b-41d4-a716-446655440000" />
           <button type="submit" class="btn btn-ghost">Download Signed PDF</button>
         </form>
       </section>
