@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { FileText, FlaskConical, Lock, Pencil, Plus, RefreshCw, Stethoscope, Trash2 } from '@lucide/vue'
+import { Check, FileText, FlaskConical, Lock, Pencil, Plus, RefreshCw, Stethoscope, Trash2 } from '@lucide/vue'
 import { ApiError, useClinicApi } from '~/services/clinic-api'
 import { useClinicStore } from '~/stores/clinic'
 import { useLiveClinicStore } from '~/stores/liveClinic'
@@ -179,6 +179,21 @@ async function finalizeRecord() {
     await loadRecord()
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : 'Unable to finalize medical record.'
+  } finally {
+    saving.value = false
+  }
+}
+
+async function completeCurrentAppointment() {
+  if (!selectedAppointmentId.value || saving.value || isAppointmentCompleted.value) return
+  saving.value = true
+  error.value = ''
+  try {
+    await useClinicApi().clinic.completeAppointment(selectedAppointmentId.value)
+    await live.fetchAppointments()
+    clinic.notify('success', 'Appointment marked as Completed. You can now preview the Prescription PDF.')
+  } catch (err) {
+    error.value = err instanceof ApiError ? err.message : 'Unable to complete appointment.'
   } finally {
     saving.value = false
   }
@@ -383,11 +398,20 @@ onMounted(loadAppointments)
           </div>
           <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
             <button
+              v-if="isFinalized && !isAppointmentCompleted"
+              type="button"
+              class="btn btn-primary"
+              :disabled="saving"
+              @click="completeCurrentAppointment"
+            >
+              <Check :size="16" aria-hidden="true" /> Complete Appointment
+            </button>
+            <button
               v-if="prescriptions.length > 0"
               type="button"
               class="btn btn-ghost"
               :disabled="!canPreviewPrescriptionPdf"
-              :title="canPreviewPrescriptionPdf ? 'Generate printable prescription PDF' : 'Requires Completed appointment + finalized record'"
+              :title="canPreviewPrescriptionPdf ? 'Generate printable prescription PDF' : 'Complete the appointment first to enable Prescription PDF preview'"
               @click="previewPrescriptionPdf"
             >
               <FileText :size="16" aria-hidden="true" /> Preview Prescription PDF
