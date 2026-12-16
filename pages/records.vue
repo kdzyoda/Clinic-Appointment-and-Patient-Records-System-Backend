@@ -373,7 +373,7 @@ onMounted(loadAppointments)
     </section>
 
     <div v-if="record" class="stack" style="gap: 1rem;">
-      <section class="card">
+      <section v-if="prescriptions.length > 0" class="card">
         <header class="card-head">
           <div>
             <h2>Medical Record #{{ record.medical_record_id }}</h2>
@@ -383,14 +383,16 @@ onMounted(loadAppointments)
           </div>
           <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
             <button
+              v-if="prescriptions.length > 0"
               type="button"
               class="btn btn-ghost"
               :disabled="!canPreviewPrescriptionPdf"
-              :title="canPreviewPrescriptionPdf ? 'Generate printable prescription PDF' : 'Requires Completed appointment + finalized record + at least 1 prescription item'"
+              :title="canPreviewPrescriptionPdf ? 'Generate printable prescription PDF' : 'Requires Completed appointment + finalized record'"
               @click="previewPrescriptionPdf"
             >
               <FileText :size="16" aria-hidden="true" /> Preview Prescription PDF
             </button>
+            <span v-else-if="isFinalized" class="badge">Lab / Check-up only (no Rx PDF)</span>
             <button v-if="!isFinalized" type="button" class="btn btn-primary" :disabled="saving" @click="finalizeRecord">
               <Lock :size="16" aria-hidden="true" /> Finalize &amp; Lock
             </button>
@@ -415,7 +417,7 @@ onMounted(loadAppointments)
         </form>
       </section>
 
-      <section class="card">
+      <section v-if="prescriptions.length > 0" class="card">
         <header class="card-head">
           <div>
             <h2>Prescription Items ({{ prescriptions.length }})</h2>
@@ -483,7 +485,7 @@ onMounted(loadAppointments)
         </form>
       </section>
 
-      <section class="card">
+      <section v-if="prescriptions.length > 0" class="card">
         <header class="card-head">
           <div>
             <h2>Signed Prescription Retrieval</h2>
