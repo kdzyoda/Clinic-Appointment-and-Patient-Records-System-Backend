@@ -1,139 +1,364 @@
 <script setup lang="ts">
-import { ClipboardList, FileText, Lock, Pill } from '@lucide/vue'
+import { FileText, Lock, Plus, RefreshCw, Trash2 } from '@lucide/vue'
+import { ApiError, useClinicApi } from '~/services/clinic-api'
 import { useClinicStore } from '~/stores/clinic'
-import type { AppointmentStatus, Patient } from '~/types/clinic'
-import { formatShort, initialsOf } from '~/utils/schedule'
+import { useLiveClinicStore } from '~/stores/liveClinic'
+import type { BackendMedicalRecord, BackendPrescription } from '~/types/clinic'
 
-const store = useClinicStore()
-const STATUSES: AppointmentStatus[] = ['Confirmed', 'Pending', 'Completed', 'Cancelled']
-const active = ref<Patient | null>(null)
-const tab = ref<'notes' | 'history' | 'rx'>('notes')
-const noteText = ref('')
-const apptStatus = ref<AppointmentStatus>('Confirmed')
-const rx = reactive({ medication: '', dosage: '', instructions: '' })
+const clinic = useClinicStore()
+const live = useLiveClinicStore()
+const selectedAppointmentId = ref<number>(0)
+const record = ref<BackendMedicalRecord | null>(null)
+const prescriptions = ref<BackendPrescription[]>([])
+const loadingRecord = ref(false)
+const saving = ref(false)
 const error = ref('')
+const signedDocId = ref('')
 
-const record = computed(() => (active.value ? store.ensureRecord(active.value.id) : null))
-const todayAppt = computed(() =>
-  store.appointments.find((a) => a.patientId === active.value?.id && a.doctorId === store.selectedDoctorId && a.date === store.today)
-)
-const consultsToday = computed(() => store.appointmentsOn(store.today).filter((a) => a.status !== 'Cancelled').length)
-const activeRx = computed(() => Object.values(store.records).reduce((n, r) => n + r.prescriptions.filter((p) => p.active).length, 0))
+const recordForm = reactive({
+  diagnosis: '',
+  treatment: '',
+  notes: '',
+  knownAllergies: '',
+  prescriptionNotes: ''
+})
 
-function open(p: Patient) {
-  active.value = p
-  tab.value = 'notes'
-  noteText.value = ''
-  Object.assign(rx, { medication: '', dosage: '', instructions: '' })
+const rxForm = reactive({
+  medicationName: '',
+  dosage: '',
+  frequency: '',
+  duration: '',
+  instructions: '',
+  quantity: ''
+})
+
+const isFinalized = computed(() => Boolean(record.value?.finalized_at))
+
+function syncForm(r: BackendMedicalRecord | null) {
+  recordForm.diagnosis = r?.diagnosis ?? ''
+  recordForm.treatment = r?.treatment ?? ''
+  recordForm.notes = r?.notes ?? ''
+  recordForm.knownAllergies = r?.known_allergies ?? ''
+  recordForm.prescriptionNotes = r?.prescription_notes ?? ''
+}
+
+async function loadAppointments() {
   error.value = ''
-  apptStatus.value = todayAppt.value?.status ?? 'Confirmed'
-  store.logPatientView(p.id)
+  const res = await live.fetchAppointments()
+  if (!res.ok) {
+    error.value = res.message
+    return
+  }
+  if (!selectedAppointmentId.value && live.appointments.length > 0) {
+    selectedAppointmentId.value = live.appointments[0].appointment_id
+  }
 }
-function close() { active.value = null }
-function saveNote() {
-  if (!active.value) return
-  const r = store.saveNote(active.value.id, noteText.value)
-  if (!r.ok) { error.value = r.message; return }
+
+async function loadRecord() {
+  if (!selectedAppointmentId.value) return
+  loadingRecord.value = true
   error.value = ''
-  noteText.value = ''
+  record.value = null
+  prescriptions.value = []
+  try {
+    const api = useClinicApi()
+    const r = await api.clinical.getMedicalRecord(selectedAppointmentId.value)
+    record.value = r
+    syncForm(r)
+    const rxRes = await api.clinical.listPrescriptions(r.medical_record_id)
+    prescriptions.value = rxRes.data
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      syncForm(null)
+    } else {
+      error.value = err instanceof ApiError ? err.message : 'Unable to load medical record.'
+    }
+  } finally {
+    loadingRecord.value = false
+  }
 }
-function addRx() {
-  if (!active.value) return
-  const r = store.addPrescription(active.value.id, rx.medication, rx.dosage, rx.instructions)
-  if (!r.ok) { error.value = r.message; return }
+
+function buildRecordPayload() {
+  return {
+    diagnosis: recordForm.diagnosis.trim() || null,
+    treatment: recordForm.treatment.trim() || null,
+    notes: recordForm.notes.trim() || null,
+    knownAllergies: recordForm.knownAllergies.trim() || null,
+    prescriptionNotes: recordForm.prescriptionNotes.trim() || null
+  }
+}
+
+async function createDraft() {
+  if (!selectedAppointmentId.value || saving.value) return
+  saving.value = true
   error.value = ''
-  Object.assign(rx, { medication: '', dosage: '', instructions: '' })
+  try {
+    await useClinicApi().clinical.createMedicalRecord(selectedAppointmentId.value, buildRecordPayload())
+    clinic.notify('success', 'Draft medical record created.')
+    await loadRecord()
+  } catch (err) {
+    error.value = err instanceof ApiError ? err.message : 'Unable to create medical record.'
+  } finally {
+    saving.value = false
+  }
 }
-function updateStatus() {
-  if (todayAppt.value) store.setAppointmentStatus(todayAppt.value.id, apptStatus.value)
+
+async function saveDraft() {
+  if (!record.value || saving.value || isFinalized.value) return
+  saving.value = true
+  error.value = ''
+  try {
+    await useClinicApi().clinical.updateMedicalRecord(record.value.medical_record_id, buildRecordPayload())
+    clinic.notify('success', 'Medical record draft updated.')
+    await loadRecord()
+  } catch (err) {
+    error.value = err instanceof ApiError ? err.message : 'Unable to update medical record.'
+  } finally {
+    saving.value = false
+  }
 }
+
+async function finalizeRecord() {
+  if (!record.value || saving.value || isFinalized.value) return
+  saving.value = true
+  error.value = ''
+  try {
+    await useClinicApi().clinical.finalizeMedicalRecord(record.value.medical_record_id)
+    clinic.notify('success', 'Medical record finalized and locked.')
+    await loadRecord()
+  } catch (err) {
+    error.value = err instanceof ApiError ? err.message : 'Unable to finalize medical record.'
+  } finally {
+    saving.value = false
+  }
+}
+
+async function addPrescription() {
+  if (!record.value || saving.value || isFinalized.value) return
+  saving.value = true
+  error.value = ''
+  try {
+    await useClinicApi().clinical.createPrescription(record.value.medical_record_id, {
+      medicationName: rxForm.medicationName.trim(),
+      dosage: rxForm.dosage.trim(),
+      frequency: rxForm.frequency.trim(),
+      duration: rxForm.duration.trim(),
+      instructions: rxForm.instructions.trim() || null,
+      quantity: rxForm.quantity.trim() || null
+    })
+    rxForm.medicationName = ''
+    rxForm.dosage = ''
+    rxForm.frequency = ''
+    rxForm.duration = ''
+    rxForm.instructions = ''
+    rxForm.quantity = ''
+    clinic.notify('success', 'Prescription item added.')
+    await loadRecord()
+  } catch (err) {
+    error.value = err instanceof ApiError ? err.message : 'Unable to add prescription.'
+  } finally {
+    saving.value = false
+  }
+}
+
+async function removePrescription(prescriptionId: number) {
+  if (!record.value || saving.value || isFinalized.value) return
+  saving.value = true
+  error.value = ''
+  try {
+    await useClinicApi().clinical.deletePrescription(prescriptionId)
+    clinic.notify('success', 'Prescription item removed.')
+    await loadRecord()
+  } catch (err) {
+    error.value = err instanceof ApiError ? err.message : 'Unable to remove prescription.'
+  } finally {
+    saving.value = false
+  }
+}
+
+function openPdfBlob(blob: Blob) {
+  const url = URL.createObjectURL(blob)
+  window.open(url, '_blank', 'noopener')
+  setTimeout(() => URL.revokeObjectURL(url), 60000)
+}
+
+async function previewPrescriptionPdf() {
+  if (!record.value) return
+  error.value = ''
+  try {
+    const blob = await useClinicApi().documents.prescriptionPreview(record.value.medical_record_id)
+    openPdfBlob(blob)
+  } catch (err) {
+    error.value = err instanceof ApiError ? err.message : 'Unable to generate prescription preview.'
+  }
+}
+
+async function downloadSignedPdf() {
+  if (!signedDocId.value.trim()) return
+  error.value = ''
+  try {
+    const blob = await useClinicApi().documents.signedPrescription(signedDocId.value.trim())
+    openPdfBlob(blob)
+  } catch (err) {
+    error.value = err instanceof ApiError ? err.message : 'Unable to retrieve signed prescription PDF.'
+  }
+}
+
+watch(selectedAppointmentId, loadRecord)
+onMounted(loadAppointments)
 </script>
 
 <template>
   <div>
-    <PageHeader eyebrow="RESTRICTED CLINICAL WORKSPACE" title="Medical records & prescriptions" :subtitle="`Patient records permitted for ${store.displayName}. Open a record to add clinical notes or review prescriptions.`" />
+    <PageHeader
+      eyebrow="CLINICAL RECORDS"
+      title="Medical Records & Prescriptions"
+      subtitle="Assigned-doctor consultation documentation, finalization, and prescription PDFs."
+    >
+      <template #actions>
+        <button type="button" class="btn btn-ghost" :disabled="live.loading || loadingRecord" @click="loadAppointments">
+          <RefreshCw :size="16" aria-hidden="true" /> Refresh
+        </button>
+      </template>
+    </PageHeader>
 
-    <div class="stat-row">
-      <article class="mini-stat tone-sage"><span class="mini-icon"><ClipboardList :size="18" aria-hidden="true" /></span><strong>{{ store.patients.length }}</strong><small class="muted">Permitted patient records</small></article>
-      <article class="mini-stat tone-sky"><span class="mini-icon"><FileText :size="18" aria-hidden="true" /></span><strong>{{ consultsToday }}</strong><small class="muted">Consultations today</small></article>
-      <article class="mini-stat tone-lav"><span class="mini-icon"><Pill :size="18" aria-hidden="true" /></span><strong>{{ activeRx }}</strong><small class="muted">Active prescriptions</small></article>
-    </div>
+    <p v-if="error" class="notice notice-error" role="alert">{{ error }}</p>
 
-    <section class="card">
-      <header class="card-head">
-        <div><h2>Clinical patient list</h2><p class="muted">Access is logged for patient privacy and accountability.</p></div>
-        <span class="tag"><Lock :size="13" aria-hidden="true" /> Doctor access only</span>
-      </header>
-      <div class="table-wrap">
-        <table class="data">
-          <thead><tr><th>Patient</th><th>Patient ID</th><th>Demographics</th><th>Last consultation</th><th>Record status</th><th>Action</th></tr></thead>
-          <tbody>
-            <tr v-for="p in store.patients" :key="p.id">
-              <td><span class="person"><PatientAvatar :name="p.name" :photo="p.photo" />{{ p.name }}</span></td>
-              <td>{{ p.id }}</td><td>{{ p.age }} years · {{ p.gender }}</td>
-              <td>{{ p.lastVisit ? formatShort(p.lastVisit) : 'No visits yet' }}</td>
-              <td><StatusBadge :status="p.recordStatus" /></td>
-              <td><button type="button" class="btn btn-secondary btn-sm" @click="open(p)">Open record</button></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+    <section class="card" style="margin-bottom: 1rem;">
+      <label class="field" style="max-width: 480px;">
+        <span>Assigned Appointment</span>
+        <select v-model.number="selectedAppointmentId" class="input">
+          <option v-for="a in live.appointments" :key="a.appointment_id" :value="a.appointment_id">
+            #{{ a.appointment_id }} · {{ a.patient_last_name }}, {{ a.patient_first_name }} ({{ a.status_name }})
+          </option>
+        </select>
+      </label>
     </section>
 
-    <ModalShell :open="!!active" size="lg" guide="consultation" title="Consultation record" :subtitle="active ? `${active.name} · ${active.id}` : ''" @close="close">
-      <template v-if="active && record">
-        <div class="patient-strip">
-          <PatientAvatar :name="active.name" :photo="active.photo" size="lg" />
-          <div><strong>{{ active.name }}</strong><small class="muted">{{ active.age }} years · {{ active.gender }} · {{ active.phone }}</small></div>
-          <span class="tag"><Lock :size="13" aria-hidden="true" /> Restricted clinical record</span>
+    <section v-if="selectedAppointmentId && !loadingRecord && !record" class="card">
+      <header class="card-head">
+        <div>
+          <h2>No Medical Record Yet</h2>
+          <p class="muted">Create a draft medical record for appointment #{{ selectedAppointmentId }}.</p>
         </div>
-
-        <div class="tabs" role="tablist" aria-label="Record sections">
-          <button type="button" role="tab" :aria-selected="tab === 'notes'" :class="{ on: tab === 'notes' }" @click="tab = 'notes'">Clinical notes</button>
-          <button type="button" role="tab" :aria-selected="tab === 'history'" :class="{ on: tab === 'history' }" @click="tab = 'history'">Medical history</button>
-          <button type="button" role="tab" :aria-selected="tab === 'rx'" :class="{ on: tab === 'rx' }" @click="tab = 'rx'">Prescriptions</button>
+      </header>
+      <form class="stack" @submit.prevent="createDraft">
+        <label class="field"><span>Diagnosis</span><textarea v-model="recordForm.diagnosis" class="input" rows="2" /></label>
+        <label class="field"><span>Treatment</span><textarea v-model="recordForm.treatment" class="input" rows="2" /></label>
+        <label class="field"><span>Clinical Notes</span><textarea v-model="recordForm.notes" class="input" rows="2" /></label>
+        <label class="field"><span>Known Allergies</span><input v-model="recordForm.knownAllergies" class="input" /></label>
+        <label class="field"><span>Prescription Notes</span><input v-model="recordForm.prescriptionNotes" class="input" /></label>
+        <div>
+          <button type="submit" class="btn btn-primary" :disabled="saving">
+            <Plus :size="16" aria-hidden="true" /> {{ saving ? 'Creating...' : 'Create draft medical record' }}
+          </button>
         </div>
+      </form>
+    </section>
 
-        <div v-if="tab === 'notes'" role="tabpanel">
-          <label class="field">
-            <span>Consultation notes</span>
-            <textarea v-model="noteText" class="input" rows="5" placeholder="Record observations, diagnosis, care plan, and follow-up instructions…"></textarea>
-          </label>
-          <ul v-if="record.notes.length" class="history-list">
-            <li v-for="n in record.notes" :key="n.id"><strong>{{ n.doctorName }}</strong> <small class="muted">{{ n.at }}</small><p>{{ n.text }}</p></li>
-          </ul>
-        </div>
-
-        <ul v-else-if="tab === 'history'" class="history-list" role="tabpanel">
-          <li v-for="h in record.history" :key="h.label"><strong>{{ h.label }}</strong><small class="muted">{{ h.detail }}</small></li>
-          <li v-if="!record.history.length" class="empty">No medical history has been recorded yet.</li>
-        </ul>
-
-        <div v-else role="tabpanel">
-          <ul class="history-list">
-            <li v-for="p in record.prescriptions" :key="p.id"><strong>{{ p.medication }} · {{ p.dosage }}</strong><small class="muted">{{ p.instructions }} — {{ p.doctorName }}, {{ p.at }}</small></li>
-            <li v-if="!record.prescriptions.length" class="empty">No prescriptions yet.</li>
-          </ul>
-          <div class="form-grid rx-form">
-            <label class="field"><span>Medication</span><input v-model="rx.medication" class="input" /></label>
-            <label class="field"><span>Dosage</span><input v-model="rx.dosage" class="input" placeholder="e.g. 500 mg" /></label>
-            <label class="field span-2"><span>Instructions</span><input v-model="rx.instructions" class="input" placeholder="e.g. Twice daily after meals" /></label>
-            <div class="span-2"><button type="button" class="btn btn-secondary btn-sm" @click="addRx">Add prescription</button></div>
+    <div v-if="record" class="stack" style="gap: 1rem;">
+      <section class="card">
+        <header class="card-head">
+          <div>
+            <h2>Medical Record #{{ record.medical_record_id }}</h2>
+            <p class="muted">
+              Status: <strong>{{ isFinalized ? 'Finalized (locked)' : 'Draft' }}</strong>
+            </p>
           </div>
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            <button type="button" class="btn btn-ghost" @click="previewPrescriptionPdf">
+              <FileText :size="16" aria-hidden="true" /> Preview Prescription PDF
+            </button>
+            <button v-if="!isFinalized" type="button" class="btn btn-primary" :disabled="saving" @click="finalizeRecord">
+              <Lock :size="16" aria-hidden="true" /> Finalize & Lock
+            </button>
+          </div>
+        </header>
+
+        <form class="stack" @submit.prevent="saveDraft">
+          <label class="field"><span>Diagnosis</span><textarea v-model="recordForm.diagnosis" class="input" rows="2" :disabled="isFinalized" /></label>
+          <label class="field"><span>Treatment</span><textarea v-model="recordForm.treatment" class="input" rows="2" :disabled="isFinalized" /></label>
+          <label class="field"><span>Clinical Notes</span><textarea v-model="recordForm.notes" class="input" rows="2" :disabled="isFinalized" /></label>
+          <label class="field"><span>Known Allergies</span><input v-model="recordForm.knownAllergies" class="input" :disabled="isFinalized" /></label>
+          <label class="field"><span>Prescription Notes</span><input v-model="recordForm.prescriptionNotes" class="input" :disabled="isFinalized" /></label>
+          <div v-if="!isFinalized">
+            <button type="submit" class="btn btn-primary" :disabled="saving">
+              {{ saving ? 'Saving...' : 'Save draft changes' }}
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card">
+        <header class="card-head">
+          <div>
+            <h2>Prescription Items ({{ prescriptions.length }})</h2>
+            <p class="muted">Managed via /clinical/medical-records/{{ record.medical_record_id }}/prescriptions</p>
+          </div>
+        </header>
+
+        <div class="table-wrap">
+          <table class="data">
+            <thead>
+              <tr>
+                <th>Medication</th>
+                <th>Dosage</th>
+                <th>Frequency</th>
+                <th>Duration</th>
+                <th>Instructions</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="rx in prescriptions" :key="rx.prescription_id">
+                <td><strong>{{ rx.medication_name }}</strong></td>
+                <td>{{ rx.dosage }}</td>
+                <td>{{ rx.frequency }}</td>
+                <td>{{ rx.duration }}</td>
+                <td class="muted">{{ rx.instructions || '—' }}</td>
+                <td>
+                  <button v-if="!isFinalized" type="button" class="btn btn-ghost" @click="removePrescription(rx.prescription_id)">
+                    <Trash2 :size="14" aria-hidden="true" />
+                  </button>
+                </td>
+              </tr>
+              <tr v-if="prescriptions.length === 0">
+                <td colspan="6" class="muted center">No prescription items added yet.</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
 
-        <p v-if="error" class="notice notice-error" role="alert">{{ error }}</p>
+        <form v-if="!isFinalized" class="stack" style="margin-top: 1rem;" @submit.prevent="addPrescription">
+          <h3>Add Prescription Item</h3>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem;">
+            <label class="field"><span>Medication</span><input v-model="rxForm.medicationName" class="input" required maxlength="255" /></label>
+            <label class="field"><span>Dosage</span><input v-model="rxForm.dosage" class="input" required maxlength="255" /></label>
+            <label class="field"><span>Frequency</span><input v-model="rxForm.frequency" class="input" required maxlength="255" /></label>
+            <label class="field"><span>Duration</span><input v-model="rxForm.duration" class="input" required maxlength="255" /></label>
+            <label class="field"><span>Quantity (opt.)</span><input v-model="rxForm.quantity" class="input" maxlength="100" /></label>
+            <label class="field"><span>Instructions (opt.)</span><input v-model="rxForm.instructions" class="input" maxlength="2000" /></label>
+          </div>
+          <div>
+            <button type="submit" class="btn btn-primary" :disabled="saving">
+              <Plus :size="16" aria-hidden="true" /> Add prescription
+            </button>
+          </div>
+        </form>
+      </section>
 
-        <div class="status-box">
-          <div><strong>Appointment status</strong><small class="muted">{{ todayAppt ? 'Update the outcome after the consultation.' : 'No appointment with this patient today.' }}</small></div>
-          <select v-model="apptStatus" class="input input-sm" :disabled="!todayAppt" aria-label="Appointment status"><option v-for="s in STATUSES" :key="s">{{ s }}</option></select>
-          <button type="button" class="btn btn-secondary btn-sm" :disabled="!todayAppt" @click="updateStatus">Update status</button>
-        </div>
-      </template>
-      <template #footer>
-        <button type="button" class="btn btn-ghost" @click="close">Close record</button>
-        <button v-if="tab === 'notes'" type="button" class="btn btn-primary" @click="saveNote">Save clinical notes</button>
-      </template>
-    </ModalShell>
+      <section class="card">
+        <header class="card-head">
+          <div>
+            <h2>Signed Prescription Retrieval</h2>
+            <p class="muted">Retrieve a stored signed PDF via GET /documents/prescriptions/:documentId/download</p>
+          </div>
+        </header>
+        <form style="display: flex; gap: 0.5rem; flex-wrap: wrap;" @submit.prevent="downloadSignedPdf">
+          <input v-model="signedDocId" class="input" style="max-width: 380px;" placeholder="Enter signed document UUID" />
+          <button type="submit" class="btn btn-ghost">Download Signed PDF</button>
+        </form>
+      </section>
+    </div>
   </div>
 </template>

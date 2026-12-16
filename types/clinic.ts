@@ -96,6 +96,88 @@ export interface CreateAppointmentPayload {
 }
 
 export type LifecycleAction = 'check-in' | 'cancel' | 'start' | 'no-show' | 'complete'
+
+// ---------- Phase 3: Clinical, Documents, Analytics, Audit ----------
+export interface BackendMedicalRecord {
+  medical_record_id: number
+  appointment_id: number
+  author_doctor_id: number
+  diagnosis: string | null
+  treatment: string | null
+  notes: string | null
+  known_allergies?: string | null
+  prescription_notes?: string | null
+  finalized_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface MedicalRecordPayload {
+  diagnosis?: string | null
+  treatment?: string | null
+  notes?: string | null
+  knownAllergies?: string | null
+  prescriptionNotes?: string | null
+}
+
+export interface BackendPrescription {
+  prescription_id: number
+  medical_record_id: number
+  medication_name: string
+  dosage: string
+  frequency: string
+  duration: string
+  instructions: string | null
+  quantity?: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface CreatePrescriptionPayload {
+  medicationName: string
+  dosage: string
+  frequency: string
+  duration: string
+  instructions?: string | null
+  quantity?: string | null
+}
+
+export type UpdatePrescriptionPayload = Partial<CreatePrescriptionPayload>
+
+export interface AnalyticsOverview {
+  totalAppointments: number
+  registeredPatients: number
+  activeDoctors: number
+  completedAppointments: number
+}
+
+export interface AppointmentStatusReport {
+  status_id: number
+  status_code: string
+  status_name: string
+  total_appointments: number
+}
+
+export interface DoctorWorkloadReport {
+  doctor_id: number
+  doctor_name: string
+  specialty_name: string
+  is_active: boolean
+  total_appointments: number
+  workload_appointments: number
+  completed_appointments: number
+  cancelled_appointments: number
+  no_show_appointments: number
+}
+
+export interface SpecialtyDemandReport {
+  specialty_id: number
+  specialty_name: string
+  active_doctors: number
+  total_appointments: number
+  demand_appointments: number
+  completed_appointments: number
+}
 export type AppointmentStatus = 'Confirmed' | 'Pending' | 'Completed' | 'Cancelled'
 export type SlotState = 'available' | 'booked' | 'no-office'
 export type DateStatus = 'available' | 'full' | 'no-office' | 'past'

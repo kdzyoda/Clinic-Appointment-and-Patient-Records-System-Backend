@@ -1,11 +1,17 @@
+import { hasActiveSession } from '~/services/clinic-api'
 import { useClinicStore } from '~/stores/clinic'
 import { canAccess } from '~/utils/permissions'
 
-// Authorization UX: redirects guests to /login and enforces the Phase 1
-// integration checkpoint so synthetic prototype data is never exposed.
+// Authorization UX: validates the 15-minute JWT session via GET /auth/me on reload
+// and keeps each role inside its backend-aligned route matrix.
 // NOTE: Actual authorization is enforced by NestJS guards on every API call.
-export default defineNuxtRouteMiddleware((to) => {
+export default defineNuxtRouteMiddleware(async (to) => {
   const clinic = useClinicStore()
+
+  if (!clinic.isAuthenticated && hasActiveSession()) {
+    await clinic.restoreSession()
+  }
+
   if (to.path === '/login') {
     return clinic.isAuthenticated ? navigateTo('/integration-checkpoint') : undefined
   }

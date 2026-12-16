@@ -67,7 +67,7 @@ function forgot() {
           <input v-model="password" class="input" type="password" autocomplete="current-password" required />
         </label>
         <div class="login-row">
-          <span class="muted small">Session kept in memory only (15 min JWT)</span>
+          <span class="muted small">Tab-scoped 15-min JWT session</span>
           <button type="button" class="link" @click="forgot">Forgot password?</button>
         </div>
 

@@ -1,40 +1,159 @@
 <script setup lang="ts">
-import { ShieldCheck } from '@lucide/vue'
-import { useClinicStore } from '~/stores/clinic'
-import { formatLong } from '~/utils/schedule'
+import { RefreshCw, Search } from '@lucide/vue'
+import { ApiError, useClinicApi } from '~/services/clinic-api'
 
-const store = useClinicStore()
-
-function exportLog() {
-  const esc = (v: string) => `"${v.replace(/"/g, '""')}"`
-  const lines = ['Time,Actor,Action,Record', ...store.audits.map((a) => [a.time, a.actor, a.action, a.record].map(esc).join(','))]
-  const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = 'cliniq-audit-log.csv'
-  link.click()
-  URL.revokeObjectURL(url)
-  store.notify('success', 'Audit log exported as CSV.')
+interface AuditRow {
+  audit_log_id?: number | string
+  actor_user_id?: number | null
+  event_type?: string
+  outcome?: string
+  resource_type?: string | null
+  resource_id?: string | null
+  occurred_at?: string
 }
+
+const events = ref<AuditRow[]>([])
+const securityEvents = ref<AuditRow[]>([])
+const appointmentIdInput = ref('')
+const historyResult = ref<Record<string, unknown> | null>(null)
+const loading = ref(false)
+const error = ref('')
+
+function formatTime(iso?: string): string {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('en-US')
+}
+
+async function load() {
+  loading.value = true
+  error.value = ''
+  try {
+    const api = useClinicApi()
+    const [ev, sec] = await Promise.all([api.audit.events(50, 0), api.audit.securityEvents(25, 0)])
+    events.value = (Array.isArray(ev) ? ev : []) as AuditRow[]
+    securityEvents.value = (Array.isArray(sec) ? sec : []) as AuditRow[]
+  } catch (err) {
+    error.value = err instanceof ApiError ? err.message : 'Unable to load audit logs.'
+  } finally {
+    loading.value = false
+  }
+}
+
+async function lookupHistory() {
+  const id = Number(appointmentIdInput.value)
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    error.value = 'Enter a valid positive appointment ID.'
+    return
+  }
+  error.value = ''
+  historyResult.value = null
+  try {
+    historyResult.value = (await useClinicApi().audit.appointmentHistory(id)) as Record<string, unknown>
+  } catch (err) {
+    error.value = err instanceof ApiError ? err.message : 'Unable to load appointment history.'
+  }
+}
+
+onMounted(load)
 </script>
 
 <template>
   <div>
-    <PageHeader eyebrow="SECURITY & COMPLIANCE" title="Audit logs" subtitle="A traceable record of access and changes across the clinic." />
-    <p class="notice notice-ok banner"><ShieldCheck :size="18" aria-hidden="true" /><span><strong>All systems secure.</strong> Every patient record access is logged and retained for clinic compliance.</span></p>
+    <PageHeader
+      eyebrow="ACCOUNTABILITY"
+      title="Audit & Security Logs"
+      subtitle="Administrator-only accountability records from /audit/events and /analytics/security-events."
+    >
+      <template #actions>
+        <button type="button" class="btn btn-ghost" :disabled="loading" @click="load">
+          <RefreshCw :size="16" aria-hidden="true" /> Refresh
+        </button>
+      </template>
+    </PageHeader>
+
+    <p v-if="error" class="notice notice-error" role="alert">{{ error }}</p>
+
+    <section class="card" style="margin-bottom: 1rem;">
+      <header class="card-head">
+        <div>
+          <h2>Appointment Lifecycle History</h2>
+          <p class="muted">Lookup status transitions via GET /audit/appointments/:appointmentId/history</p>
+        </div>
+      </header>
+      <form style="display: flex; gap: 0.5rem; flex-wrap: wrap;" @submit.prevent="lookupHistory">
+        <input v-model="appointmentIdInput" class="input" style="max-width: 220px;" type="number" min="1" placeholder="Appointment ID" />
+        <button type="submit" class="btn btn-primary">
+          <Search :size="16" aria-hidden="true" /> Lookup history
+        </button>
+      </form>
+      <pre v-if="historyResult" style="margin-top: 0.75rem; overflow: auto; font-size: 0.85rem;">{{ JSON.stringify(historyResult, null, 2) }}</pre>
+    </section>
+
+    <section class="card" style="margin-bottom: 1rem;">
+      <header class="card-head">
+        <div>
+          <h2>Recent Audit Events ({{ events.length }})</h2>
+          <p class="muted">GET /audit/events</p>
+        </div>
+      </header>
+      <div class="table-wrap">
+        <table class="data">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Actor</th>
+              <th>Event</th>
+              <th>Outcome</th>
+              <th>Resource</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(e, i) in events" :key="e.audit_log_id ?? i">
+              <td>{{ formatTime(e.occurred_at) }}</td>
+              <td>{{ e.actor_user_id ? `User #${e.actor_user_id}` : 'Anonymous' }}</td>
+              <td><code>{{ e.event_type }}</code></td>
+              <td><span class="badge">{{ e.outcome }}</span></td>
+              <td>{{ e.resource_type ? `${e.resource_type} #${e.resource_id ?? ''}` : '—' }}</td>
+            </tr>
+            <tr v-if="!loading && events.length === 0">
+              <td colspan="5" class="muted center">No audit events recorded.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
     <section class="card">
       <header class="card-head">
-        <div><h2>Recent activity</h2><p class="muted">Today, {{ formatLong(store.today) }}</p></div>
-        <button type="button" class="btn btn-secondary btn-sm" @click="exportLog">Export log</button>
+        <div>
+          <h2>Security Events ({{ securityEvents.length }})</h2>
+          <p class="muted">GET /analytics/security-events</p>
+        </div>
       </header>
-      <ul class="audit-list">
-        <li v-for="a in store.audits" :key="a.id">
-          <i class="audit-dot" aria-hidden="true"></i>
-          <time>{{ a.time }}</time>
-          <span><strong>{{ a.actor }}</strong> {{ a.action }}</span>
-          <span class="audit-record">{{ a.record }}</span>
-        </li>
-      </ul>
+      <div class="table-wrap">
+        <table class="data">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Actor</th>
+              <th>Event</th>
+              <th>Outcome</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(e, i) in securityEvents" :key="e.audit_log_id ?? i">
+              <td>{{ formatTime(e.occurred_at) }}</td>
+              <td>{{ e.actor_user_id ? `User #${e.actor_user_id}` : 'Anonymous' }}</td>
+              <td><code>{{ e.event_type }}</code></td>
+              <td><span class="badge">{{ e.outcome }}</span></td>
+            </tr>
+            <tr v-if="!loading && securityEvents.length === 0">
+              <td colspan="4" class="muted center">No security events recorded.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </section>
   </div>
 </template>

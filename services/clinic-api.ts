@@ -1,14 +1,34 @@
-// Backend-first REST API client with private in-memory JWT storage.
-// Tokens are never persisted to localStorage/sessionStorage or logged.
+// Backend-first REST API client with tab-scoped 15-minute JWT session handling.
+// Uses sessionStorage (cleared on tab close/logout/expiry, never localStorage).
 import type {
-  AuthenticatedUser, BackendAppointment, BackendAppointmentStatus, BackendDoctor, BackendDoctorSchedule,
-  BackendPatient, BackendPatientDetail, BackendSpecialty, CreateAppointmentPayload, CreatePatientPayload,
-  LifecycleAction, LoginResponse, UpdatePatientPayload
+  AnalyticsOverview, AppointmentStatusReport, AuthenticatedUser, BackendAppointment, BackendAppointmentStatus,
+  BackendDoctor, BackendDoctorSchedule, BackendMedicalRecord, BackendPatient, BackendPatientDetail,
+  BackendPrescription, BackendSpecialty, CreateAppointmentPayload, CreatePatientPayload, CreatePrescriptionPayload,
+  DoctorWorkloadReport, LifecycleAction, LoginResponse, MedicalRecordPayload, SpecialtyDemandReport,
+  UpdatePatientPayload, UpdatePrescriptionPayload
 } from '~/types/clinic'
 
+const SESSION_KEY = 'cliniq_session_v1'
 let accessToken: string | null = null
 let tokenExpiresAt: number | null = null
 let unauthorizedHandler: (() => void) | null = null
+
+function loadFromSessionStorage(): void {
+  if (accessToken || typeof window === 'undefined') return
+  try {
+    const raw = window.sessionStorage.getItem(SESSION_KEY)
+    if (!raw) return
+    const parsed = JSON.parse(raw) as { token?: unknown; expiresAt?: unknown }
+    if (typeof parsed.token === 'string' && typeof parsed.expiresAt === 'number' && Date.now() < parsed.expiresAt) {
+      accessToken = parsed.token
+      tokenExpiresAt = parsed.expiresAt
+    } else {
+      window.sessionStorage.removeItem(SESSION_KEY)
+    }
+  } catch {
+    window.sessionStorage.removeItem(SESSION_KEY)
+  }
+}
 
 export class ApiError extends Error {
   status: number
@@ -23,14 +43,21 @@ export class ApiError extends Error {
 export function setSessionToken(token: string, expiresInSeconds: number): void {
   accessToken = token
   tokenExpiresAt = Date.now() + expiresInSeconds * 1000
+  if (typeof window !== 'undefined') {
+    window.sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token, expiresAt: tokenExpiresAt }))
+  }
 }
 
 export function clearSessionToken(): void {
   accessToken = null
   tokenExpiresAt = null
+  if (typeof window !== 'undefined') {
+    window.sessionStorage.removeItem(SESSION_KEY)
+  }
 }
 
 export function hasActiveSession(): boolean {
+  loadFromSessionStorage()
   if (!accessToken) return false
   if (tokenExpiresAt !== null && Date.now() >= tokenExpiresAt) {
     clearSessionToken()
@@ -40,6 +67,7 @@ export function hasActiveSession(): boolean {
 }
 
 export function getTokenExpiresAt(): number | null {
+  loadFromSessionStorage()
   return tokenExpiresAt
 }
 
@@ -56,28 +84,228 @@ function extractErrorMessage(err: unknown): { status: number; message: string } 
   const raw = fetchErr?.data?.message
 
   if (status === 401) {
-    return { status, message: typeof raw === 'string' ? raw : 'Invalid credentials or expired session.' }
+    async function requestBlob(url: string): Promise<Blob> {
+    if (!hasActiveSession()) {
+      unauthorizedHandler?.()
+      throw new ApiError(401, 'Your session has expired. Please sign in again.')
+    }
+    try {
+      return await $fetch<Blob>(url, {
+        baseURL,
+        method: 'GET',
+        responseType: 'blob',
+        headers: {
+          Accept: 'application/pdf',
+          Authorization: `Bearer ${accessToken}`
+        }
+      })
+    } catch (err) {
+      const { status, message } = extractErrorMessage(err)
+      if (status === 401) {
+        clearSessionToken()
+        unauthorizedHandler?.()
+      }
+      throw new ApiError(status, message)
+    }
+  }
+
+  return { status, message: typeof raw === 'string' ? raw : 'Invalid credentials or expired session.' }
   }
   if (status === 403) {
-    return { status, message: 'You do not have permission to perform this action.' }
+    async function requestBlob(url: string): Promise<Blob> {
+    if (!hasActiveSession()) {
+      unauthorizedHandler?.()
+      throw new ApiError(401, 'Your session has expired. Please sign in again.')
+    }
+    try {
+      return await $fetch<Blob>(url, {
+        baseURL,
+        method: 'GET',
+        responseType: 'blob',
+        headers: {
+          Accept: 'application/pdf',
+          Authorization: `Bearer ${accessToken}`
+        }
+      })
+    } catch (err) {
+      const { status, message } = extractErrorMessage(err)
+      if (status === 401) {
+        clearSessionToken()
+        unauthorizedHandler?.()
+      }
+      throw new ApiError(status, message)
+    }
+  }
+
+  return { status, message: 'You do not have permission to perform this action.' }
   }
   if (status === 404) {
-    return { status, message: 'The requested resource was not found.' }
+    async function requestBlob(url: string): Promise<Blob> {
+    if (!hasActiveSession()) {
+      unauthorizedHandler?.()
+      throw new ApiError(401, 'Your session has expired. Please sign in again.')
+    }
+    try {
+      return await $fetch<Blob>(url, {
+        baseURL,
+        method: 'GET',
+        responseType: 'blob',
+        headers: {
+          Accept: 'application/pdf',
+          Authorization: `Bearer ${accessToken}`
+        }
+      })
+    } catch (err) {
+      const { status, message } = extractErrorMessage(err)
+      if (status === 401) {
+        clearSessionToken()
+        unauthorizedHandler?.()
+      }
+      throw new ApiError(status, message)
+    }
+  }
+
+  return { status, message: 'The requested resource was not found.' }
   }
   if (status === 409) {
-    return { status, message: typeof raw === 'string' ? raw : 'This action conflicts with existing clinic records.' }
+    async function requestBlob(url: string): Promise<Blob> {
+    if (!hasActiveSession()) {
+      unauthorizedHandler?.()
+      throw new ApiError(401, 'Your session has expired. Please sign in again.')
+    }
+    try {
+      return await $fetch<Blob>(url, {
+        baseURL,
+        method: 'GET',
+        responseType: 'blob',
+        headers: {
+          Accept: 'application/pdf',
+          Authorization: `Bearer ${accessToken}`
+        }
+      })
+    } catch (err) {
+      const { status, message } = extractErrorMessage(err)
+      if (status === 401) {
+        clearSessionToken()
+        unauthorizedHandler?.()
+      }
+      throw new ApiError(status, message)
+    }
+  }
+
+  return { status, message: typeof raw === 'string' ? raw : 'This action conflicts with existing clinic records.' }
   }
   if (status === 429) {
-    return { status, message: 'Too many requests. Please wait a minute and try again.' }
+    async function requestBlob(url: string): Promise<Blob> {
+    if (!hasActiveSession()) {
+      unauthorizedHandler?.()
+      throw new ApiError(401, 'Your session has expired. Please sign in again.')
+    }
+    try {
+      return await $fetch<Blob>(url, {
+        baseURL,
+        method: 'GET',
+        responseType: 'blob',
+        headers: {
+          Accept: 'application/pdf',
+          Authorization: `Bearer ${accessToken}`
+        }
+      })
+    } catch (err) {
+      const { status, message } = extractErrorMessage(err)
+      if (status === 401) {
+        clearSessionToken()
+        unauthorizedHandler?.()
+      }
+      throw new ApiError(status, message)
+    }
+  }
+
+  return { status, message: 'Too many requests. Please wait a minute and try again.' }
   }
   if (status === 400 || status === 422) {
     if (Array.isArray(raw)) return { status, message: raw.join('; ') }
     if (typeof raw === 'string') return { status, message: raw }
-    return { status, message: 'Please check your input and try again.' }
+    async function requestBlob(url: string): Promise<Blob> {
+    if (!hasActiveSession()) {
+      unauthorizedHandler?.()
+      throw new ApiError(401, 'Your session has expired. Please sign in again.')
+    }
+    try {
+      return await $fetch<Blob>(url, {
+        baseURL,
+        method: 'GET',
+        responseType: 'blob',
+        headers: {
+          Accept: 'application/pdf',
+          Authorization: `Bearer ${accessToken}`
+        }
+      })
+    } catch (err) {
+      const { status, message } = extractErrorMessage(err)
+      if (status === 401) {
+        clearSessionToken()
+        unauthorizedHandler?.()
+      }
+      throw new ApiError(status, message)
+    }
+  }
+
+  return { status, message: 'Please check your input and try again.' }
   }
   if (status >= 500) {
-    return { status, message: 'A server error occurred. Please try again later.' }
+    async function requestBlob(url: string): Promise<Blob> {
+    if (!hasActiveSession()) {
+      unauthorizedHandler?.()
+      throw new ApiError(401, 'Your session has expired. Please sign in again.')
+    }
+    try {
+      return await $fetch<Blob>(url, {
+        baseURL,
+        method: 'GET',
+        responseType: 'blob',
+        headers: {
+          Accept: 'application/pdf',
+          Authorization: `Bearer ${accessToken}`
+        }
+      })
+    } catch (err) {
+      const { status, message } = extractErrorMessage(err)
+      if (status === 401) {
+        clearSessionToken()
+        unauthorizedHandler?.()
+      }
+      throw new ApiError(status, message)
+    }
   }
+
+  return { status, message: 'A server error occurred. Please try again later.' }
+  }
+  async function requestBlob(url: string): Promise<Blob> {
+    if (!hasActiveSession()) {
+      unauthorizedHandler?.()
+      throw new ApiError(401, 'Your session has expired. Please sign in again.')
+    }
+    try {
+      return await $fetch<Blob>(url, {
+        baseURL,
+        method: 'GET',
+        responseType: 'blob',
+        headers: {
+          Accept: 'application/pdf',
+          Authorization: `Bearer ${accessToken}`
+        }
+      })
+    } catch (err) {
+      const { status, message } = extractErrorMessage(err)
+      if (status === 401) {
+        clearSessionToken()
+        unauthorizedHandler?.()
+      }
+      throw new ApiError(status, message)
+    }
+  }
+
   return { status, message: 'Unable to reach the backend server. Check your connection and API configuration.' }
 }
 
@@ -110,6 +338,31 @@ export function useClinicApi() {
     } catch (err) {
       const { status, message } = extractErrorMessage(err)
       if (status === 401 && auth) {
+        clearSessionToken()
+        unauthorizedHandler?.()
+      }
+      throw new ApiError(status, message)
+    }
+  }
+
+  async function requestBlob(url: string): Promise<Blob> {
+    if (!hasActiveSession()) {
+      unauthorizedHandler?.()
+      throw new ApiError(401, 'Your session has expired. Please sign in again.')
+    }
+    try {
+      return await $fetch<Blob>(url, {
+        baseURL,
+        method: 'GET',
+        responseType: 'blob',
+        headers: {
+          Accept: 'application/pdf',
+          Authorization: `Bearer ${accessToken}`
+        }
+      })
+    } catch (err) {
+      const { status, message } = extractErrorMessage(err)
+      if (status === 401) {
         clearSessionToken()
         unauthorizedHandler?.()
       }
@@ -154,6 +407,62 @@ export function useClinicApi() {
           `/clinic/appointments/${appointmentId}/${action}`,
           { method: 'PATCH' }
         )
+    },
+    clinical: {
+      getMedicalRecord: (appointmentId: number) =>
+        request<BackendMedicalRecord>(`/clinical/appointments/${appointmentId}/medical-record`),
+      createMedicalRecord: (appointmentId: number, payload: MedicalRecordPayload) =>
+        request<{ medicalRecordId: number; appointmentId: number; status: string }>(
+          `/clinical/appointments/${appointmentId}/medical-record`,
+          { method: 'POST', body: payload }
+        ),
+      updateMedicalRecord: (recordId: number, payload: MedicalRecordPayload) =>
+        request<{ medicalRecordId: number; status: string; updated: boolean }>(
+          `/clinical/medical-records/${recordId}`,
+          { method: 'PATCH', body: payload }
+        ),
+      finalizeMedicalRecord: (recordId: number) =>
+        request<{ medicalRecordId: number; finalizedAt: string; status: string }>(
+          `/clinical/medical-records/${recordId}/finalize`,
+          { method: 'PATCH' }
+        ),
+      listPrescriptions: (recordId: number) =>
+        request<{ data: BackendPrescription[]; count: number }>(`/clinical/medical-records/${recordId}/prescriptions`),
+      createPrescription: (recordId: number, payload: CreatePrescriptionPayload) =>
+        request<{ prescriptionId: number; medicalRecordId: number }>(
+          `/clinical/medical-records/${recordId}/prescriptions`,
+          { method: 'POST', body: payload }
+        ),
+      updatePrescription: (prescriptionId: number, payload: UpdatePrescriptionPayload) =>
+        request<{ prescriptionId: number; updated: boolean }>(
+          `/clinical/prescriptions/${prescriptionId}`,
+          { method: 'PATCH', body: payload }
+        ),
+      deletePrescription: (prescriptionId: number) =>
+        request<{ prescriptionId: number; deleted: boolean }>(
+          `/clinical/prescriptions/${prescriptionId}`,
+          { method: 'DELETE' }
+        )
+    },
+    documents: {
+      prescriptionPreview: (recordId: number) =>
+        requestBlob(`/documents/medical-records/${recordId}/prescription-preview`),
+      signedPrescription: (documentId: string) =>
+        requestBlob(`/documents/prescriptions/${encodeURIComponent(documentId)}/download`)
+    },
+    analytics: {
+      overview: () => request<AnalyticsOverview>('/analytics/overview'),
+      statusSummary: () => request<AppointmentStatusReport[]>('/analytics/appointments/status-summary'),
+      doctorsWorkload: () => request<DoctorWorkloadReport[]>('/analytics/doctors/workload'),
+      specialtiesDemand: () => request<SpecialtyDemandReport[]>('/analytics/specialties/demand')
+    },
+    audit: {
+      events: (limit = 50, offset = 0) =>
+        request<unknown[]>('/audit/events', { query: { limit: String(limit), offset: String(offset) } }),
+      appointmentHistory: (appointmentId: number) =>
+        request<unknown>(`/audit/appointments/${appointmentId}/history`),
+      securityEvents: (limit = 50, offset = 0) =>
+        request<unknown[]>('/analytics/security-events', { query: { limit: String(limit), offset: String(offset) } })
     }
   }
 }

@@ -143,11 +143,24 @@ export const useClinicStore = defineStore('clinic', () => {
       currentUser.value = verifiedUser
       role.value = ROLE_MAP[verifiedUser.role]
       userEmail.value = verifiedUser.email
+      const expiresAt = getTokenExpiresAt()
+      if (expiresAt) {
+        const remainingSeconds = Math.max(1, Math.floor((expiresAt - Date.now()) / 1000))
+        scheduleExpiry(remainingSeconds)
+      }
       return ok('Session verified.')
     } catch (err) {
+      logout()
       if (err instanceof ApiError) return fail(err.message)
       return fail('Unable to verify session.')
     }
+  }
+
+  async function restoreSession(): Promise<boolean> {
+    if (isAuthenticated.value) return true
+    if (!hasActiveSession()) return false
+    const res = await refreshProfile()
+    return res.ok
   }
 
   function logout() {
@@ -368,7 +381,7 @@ export const useClinicStore = defineStore('clinic', () => {
     today, currentUser, role, userEmail, sessionExpiresAt, doctors, patients, appointments, staff, specialties, audits, records, selectedDoctorId, booking, toasts,
     selectedDoctor, isAuthenticated, displayName, visibleAppointments,
     doctorById, patientById, hasOffice, slotState, dateStatus, appointmentsOn,
-    notify, dismiss, login, refreshProfile, logout, openBooking, closeBooking, addAppointment, setAppointmentStatus,
+    notify, dismiss, login, refreshProfile, restoreSession, logout, openBooking, closeBooking, addAppointment, setAppointmentStatus,
     addPatient, updatePatient, logPatientView, addStaff, updateStaff, addSpecialty, updateSpecialty,
     ensureRecord, saveNote, addPrescription
   }
