@@ -5,6 +5,7 @@ import { useClinicStore } from '~/stores/clinic'
 import { useLiveClinicStore } from '~/stores/liveClinic'
 import type { BackendMedicalRecord, BackendPrescription } from '~/types/clinic'
 
+const route = useRoute()
 const clinic = useClinicStore()
 const live = useLiveClinicStore()
 const selectedAppointmentId = ref<number>(0)
@@ -50,7 +51,10 @@ async function loadAppointments() {
     error.value = res.message
     return
   }
-  if (!selectedAppointmentId.value && live.appointments.length > 0) {
+  const qId = Number(route.query.appointmentId)
+  if (Number.isSafeInteger(qId) && live.appointments.some((a) => a.appointment_id === qId)) {
+    selectedAppointmentId.value = qId
+  } else if (!selectedAppointmentId.value && live.appointments.length > 0) {
     selectedAppointmentId.value = live.appointments[0].appointment_id
   }
 }

@@ -175,6 +175,7 @@ onMounted(load)
                 </template>
                 <template v-if="isDoctor">
                   <button type="button" class="btn btn-ghost" @click="runAction(a.appointment_id, 'start')">Start</button>
+                  <NuxtLink :to="`/records?appointmentId=${a.appointment_id}`" class="btn btn-primary">Record &amp; Rx</NuxtLink>
                   <button type="button" class="btn btn-ghost" @click="runAction(a.appointment_id, 'complete')">Complete</button>
                   <button type="button" class="btn btn-ghost" @click="runAction(a.appointment_id, 'no-show')">No-show</button>
                 </template>
