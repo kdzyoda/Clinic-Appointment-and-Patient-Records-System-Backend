@@ -68,7 +68,7 @@ export const useLiveClinicStore = defineStore('liveClinic', () => {
 
   async function fetchPatients(limit = 50, offset = 0): Promise<Result> {
     const { data, result } = await run(() => useClinicApi().clinic.patients(limit, offset))
-    if (data) patients.value = data
+    if (data) patients.value = Array.isArray(data) ? data : data.data
     return result
   }
 
@@ -95,7 +95,7 @@ export const useLiveClinicStore = defineStore('liveClinic', () => {
 
   async function fetchAppointments(limit = 50, offset = 0): Promise<Result> {
     const { data, result } = await run(() => useClinicApi().clinic.appointments(limit, offset))
-    if (data) appointments.value = data
+    if (data) appointments.value = Array.isArray(data) ? data : data.data
     return result
   }
 

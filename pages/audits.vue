@@ -18,6 +18,10 @@ const appointmentIdInput = ref('')
 const historyResult = ref<Record<string, unknown> | null>(null)
 const loading = ref(false)
 const error = ref('')
+const secRange = reactive({
+  from: new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10),
+  to: new Date().toISOString().slice(0, 10)
+})
 
 function formatTime(iso?: string): string {
   if (!iso) return '—'
@@ -30,7 +34,10 @@ async function load() {
   error.value = ''
   try {
     const api = useClinicApi()
-    const [ev, sec] = await Promise.all([api.audit.events(50, 0), api.audit.securityEvents(25, 0)])
+    const [ev, sec] = await Promise.all([
+      api.audit.events(50, 0),
+      api.audit.securityEvents(secRange.from, secRange.to)
+    ])
     events.value = (Array.isArray(ev) ? ev : []) as AuditRow[]
     securityEvents.value = (Array.isArray(sec) ? sec : []) as AuditRow[]
   } catch (err) {
@@ -128,7 +135,7 @@ onMounted(load)
       <header class="card-head">
         <div>
           <h2>Security Events ({{ securityEvents.length }})</h2>
-          <p class="muted">GET /analytics/security-events</p>
+          <p class="muted">GET /analytics/security-events ({{ secRange.from }} to {{ secRange.to }})</p>
         </div>
       </header>
       <div class="table-wrap">

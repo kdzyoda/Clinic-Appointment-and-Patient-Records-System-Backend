@@ -386,7 +386,9 @@ export function useClinicApi() {
       doctors: () => request<BackendDoctor[]>('/clinic/doctors'),
       doctorSchedules: (doctorId: number) => request<BackendDoctorSchedule[]>(`/clinic/doctors/${doctorId}/schedules`),
       patients: (limit = 50, offset = 0) =>
-        request<BackendPatient[]>('/clinic/patients', { query: { limit, offset } }),
+        request<{ data: BackendPatient[]; limit: number; offset: number; count: number }>('/clinic/patients', {
+          query: { limit, offset }
+        }),
       getPatient: (patientId: number) =>
         request<BackendPatientDetail>(`/clinic/patients/${patientId}`),
       createPatient: (payload: CreatePatientPayload) =>
@@ -394,7 +396,9 @@ export function useClinicApi() {
       updatePatient: (patientId: number, payload: UpdatePatientPayload) =>
         request<BackendPatientDetail>(`/clinic/patients/${patientId}`, { method: 'PATCH', body: payload }),
       appointments: (limit = 50, offset = 0) =>
-        request<BackendAppointment[]>('/clinic/appointments', { query: { limit, offset } }),
+        request<{ data: BackendAppointment[]; limit: number; offset: number; count: number }>('/clinic/appointments', {
+          query: { limit, offset }
+        }),
       bookAppointment: (payload: CreateAppointmentPayload) =>
         request<{ appointmentId: number; status: string }>('/clinic/appointments', { method: 'POST', body: payload }),
       rescheduleAppointment: (appointmentId: number, scheduledAt: string) =>
@@ -467,8 +471,8 @@ export function useClinicApi() {
         request<unknown[]>('/audit/events', { query: { limit: String(limit), offset: String(offset) } }),
       appointmentHistory: (appointmentId: number) =>
         request<unknown>(`/audit/appointments/${appointmentId}/history`),
-      securityEvents: (limit = 50, offset = 0) =>
-        request<unknown[]>('/analytics/security-events', { query: { limit: String(limit), offset: String(offset) } })
+      securityEvents: (from: string, to: string) =>
+        request<unknown[]>('/analytics/security-events', { query: { from, to } })
     }
   }
 }
