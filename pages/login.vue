@@ -66,8 +66,7 @@ function forgot() {
           <span>Password</span>
           <input v-model="password" class="input" type="password" autocomplete="current-password" required />
         </label>
-        <div class="login-row">
-          <span class="muted small">15-minute secure session</span>
+        <div class="login-row" style="justify-content: flex-end;">
           <button type="button" class="link" @click="forgot">Forgot password?</button>
         </div>
 
@@ -79,7 +78,6 @@ function forgot() {
           {{ submitting ? 'Signing in...' : 'Sign in securely' }}
         </button>
         <p class="muted center small">Need access? Contact your clinic administrator.</p>
-        <ScreenGuide id="login" />
       </form>
     </section>
   </div>
