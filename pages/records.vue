@@ -373,7 +373,7 @@ onMounted(loadAppointments)
     </section>
 
     <div v-if="record" class="stack" style="gap: 1rem;">
-      <section v-if="prescriptions.length > 0" class="card">
+      <section class="card">
         <header class="card-head">
           <div>
             <h2>Medical Record #{{ record.medical_record_id }}</h2>
@@ -417,7 +417,7 @@ onMounted(loadAppointments)
         </form>
       </section>
 
-      <section v-if="prescriptions.length > 0" class="card">
+      <section v-if="!isFinalized || prescriptions.length > 0" class="card">
         <header class="card-head">
           <div>
             <h2>Prescription Items ({{ prescriptions.length }})</h2>
