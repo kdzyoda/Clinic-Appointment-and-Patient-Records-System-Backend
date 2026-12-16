@@ -1,6 +1,10 @@
 // Backend-first REST API client with private in-memory JWT storage.
 // Tokens are never persisted to localStorage/sessionStorage or logged.
-import type { AuthenticatedUser, LoginResponse } from '~/types/clinic'
+import type {
+  AuthenticatedUser, BackendAppointment, BackendAppointmentStatus, BackendDoctor, BackendDoctorSchedule,
+  BackendPatient, BackendPatientDetail, BackendSpecialty, CreateAppointmentPayload, CreatePatientPayload,
+  LifecycleAction, LoginResponse, UpdatePatientPayload
+} from '~/types/clinic'
 
 let accessToken: string | null = null
 let tokenExpiresAt: number | null = null
@@ -59,6 +63,9 @@ function extractErrorMessage(err: unknown): { status: number; message: string } 
   }
   if (status === 404) {
     return { status, message: 'The requested resource was not found.' }
+  }
+  if (status === 409) {
+    return { status, message: typeof raw === 'string' ? raw : 'This action conflicts with existing clinic records.' }
   }
   if (status === 429) {
     return { status, message: 'Too many requests. Please wait a minute and try again.' }
@@ -121,12 +128,32 @@ export function useClinicApi() {
       me: () => request<AuthenticatedUser>('/auth/me')
     },
     clinic: {
-      specialties: () => request<unknown[]>('/clinic/specialties'),
-      appointmentStatuses: () => request<unknown[]>('/clinic/appointment-statuses'),
-      doctors: () => request<unknown[]>('/clinic/doctors'),
-      doctorSchedules: (doctorId: number) => request<unknown[]>(`/clinic/doctors/${doctorId}/schedules`),
-      appointments: (query?: Query) => request<unknown[]>('/clinic/appointments', { query }),
-      patients: (query?: Query) => request<unknown[]>('/clinic/patients', { query })
+      specialties: () => request<BackendSpecialty[]>('/clinic/specialties'),
+      appointmentStatuses: () => request<BackendAppointmentStatus[]>('/clinic/appointment-statuses'),
+      doctors: () => request<BackendDoctor[]>('/clinic/doctors'),
+      doctorSchedules: (doctorId: number) => request<BackendDoctorSchedule[]>(`/clinic/doctors/${doctorId}/schedules`),
+      patients: (limit = 50, offset = 0) =>
+        request<BackendPatient[]>('/clinic/patients', { query: { limit, offset } }),
+      getPatient: (patientId: number) =>
+        request<BackendPatientDetail>(`/clinic/patients/${patientId}`),
+      createPatient: (payload: CreatePatientPayload) =>
+        request<{ patientId: number }>('/clinic/patients', { method: 'POST', body: payload }),
+      updatePatient: (patientId: number, payload: UpdatePatientPayload) =>
+        request<BackendPatientDetail>(`/clinic/patients/${patientId}`, { method: 'PATCH', body: payload }),
+      appointments: (limit = 50, offset = 0) =>
+        request<BackendAppointment[]>('/clinic/appointments', { query: { limit, offset } }),
+      bookAppointment: (payload: CreateAppointmentPayload) =>
+        request<{ appointmentId: number; status: string }>('/clinic/appointments', { method: 'POST', body: payload }),
+      rescheduleAppointment: (appointmentId: number, scheduledAt: string) =>
+        request<{ appointmentId: number; scheduledAt: string; status: string }>(
+          `/clinic/appointments/${appointmentId}/reschedule`,
+          { method: 'PATCH', body: { scheduledAt } }
+        ),
+      transitionAppointment: (appointmentId: number, action: LifecycleAction) =>
+        request<{ appointmentId: number; statusId: number; status: string }>(
+          `/clinic/appointments/${appointmentId}/${action}`,
+          { method: 'PATCH' }
+        )
     }
   }
 }

@@ -33,9 +33,9 @@ async function reverify() {
 <template>
   <div>
     <PageHeader
-      eyebrow="PHASE 1 · INTEGRATION CHECKPOINT"
+      eyebrow="PHASE 2 · CLINIC OPERATIONS"
       :title="`Authenticated as ${store.displayName}`"
-      subtitle="Connected to the NestJS backend using an in-memory JWT. Synthetic patient and appointment screens are locked until Phase 2."
+      subtitle="Connected to NestJS /auth and /clinic endpoints using an in-memory JWT. Unmigrated prototype screens remain locked."
     >
       <template #actions>
         <button type="button" class="btn btn-primary" :disabled="verifying" @click="reverify">
@@ -74,7 +74,8 @@ async function reverify() {
       <ul style="padding-left: 1.25rem; line-height: 1.7;">
         <li>Authentication uses <code>POST /auth/login</code> and <code>GET /auth/me</code> only.</li>
         <li>Manual role selection and client-side role switching have been removed.</li>
-        <li>Synthetic prototype routes (<code>/appointments</code>, <code>/patients</code>, <code>/records</code>, etc.) are blocked until wired to PostgreSQL endpoints.</li>
+        <li>Phase 2 live routes (<code>/appointments</code>, <code>/patients</code>, <code>/doctors</code>, <code>/schedules</code>, <code>/specialties</code>) are unlocked strictly by backend role.</li>
+        <li>Unmigrated prototype routes (<code>/</code>, <code>/staff</code>, <code>/records</code>, <code>/audits</code>) remain blocked until Phase 3.</li>
       </ul>
     </section>
   </div>

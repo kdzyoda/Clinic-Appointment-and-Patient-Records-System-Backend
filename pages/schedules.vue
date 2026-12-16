@@ -1,35 +1,99 @@
 <script setup lang="ts">
-import { Clock, Users } from '@lucide/vue'
-import { useClinicStore } from '~/stores/clinic'
-import { SLOT_TIMES } from '~/utils/schedule'
+import { RefreshCw } from '@lucide/vue'
+import { useLiveClinicStore } from '~/stores/liveClinic'
 
-const store = useClinicStore()
-const slotsFor = ref('')
+const route = useRoute()
+const live = useLiveClinicStore()
+const selectedDoctorId = ref<number | null>(null)
+const error = ref('')
 
-const rows = computed(() => store.doctors.map((d) => {
-  const states = SLOT_TIMES.map((t) => store.slotState(d.id, store.today, t))
-  const capacity = states.filter((s) => s !== 'no-office').length
-  const booked = states.filter((s) => s === 'booked').length
-  return { d, capacity, booked, pct: capacity ? Math.round((booked / capacity) * 100) : 0 }
-}))
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+
+const schedules = computed(() =>
+  selectedDoctorId.value ? live.schedulesByDoctor[selectedDoctorId.value] ?? [] : []
+)
+
+async function loadDoctors() {
+  error.value = ''
+  const res = await live.fetchDoctors()
+  if (!res.ok) {
+    error.value = res.message
+    return
+  }
+  const qId = Number(route.query.doctorId)
+  if (Number.isSafeInteger(qId) && live.doctors.some((d) => d.doctor_id === qId)) {
+    selectedDoctorId.value = qId
+  } else if (live.doctors.length > 0 && !selectedDoctorId.value) {
+    selectedDoctorId.value = live.doctors[0].doctor_id
+  }
+}
+
+async function loadSchedules() {
+  if (!selectedDoctorId.value) return
+  error.value = ''
+  const res = await live.fetchDoctorSchedules(selectedDoctorId.value)
+  if (!res.ok) error.value = res.message
+}
+
+watch(selectedDoctorId, loadSchedules)
+onMounted(loadDoctors)
 </script>
 
 <template>
   <div>
-    <PageHeader eyebrow="ADMINISTRATION" title="Doctor schedules" subtitle="Review clinic coverage, shift hours, availability, and assigned patient load." />
-    <div class="row-list">
-      <article v-for="r in rows" :key="r.d.id" class="row-card" :class="`tone-${r.d.tone}`">
-        <span class="avatar">{{ r.d.initials }}</span>
-        <div class="row-name"><strong>{{ r.d.name }}</strong><small class="muted">{{ r.d.specialty }}</small></div>
-        <div class="row-meta"><Clock :size="14" aria-hidden="true" /><span><small class="muted">Clinic shift</small>{{ r.d.shiftStart }} – {{ r.d.shiftEnd }}</span></div>
-        <div class="row-meta">
-          <Users :size="14" aria-hidden="true" />
-          <span><small class="muted">Patient load today</small>{{ r.capacity ? `${r.booked} of ${r.capacity} slots` : 'No office today' }}</span>
-        </div>
-        <div class="progress" role="progressbar" :aria-valuenow="r.pct" aria-valuemin="0" aria-valuemax="100" :aria-label="`${r.d.name} load`"><span :style="{ width: r.pct + '%' }"></span></div>
-        <button type="button" class="btn btn-secondary btn-sm" @click="slotsFor = r.d.id">View slots</button>
-      </article>
-    </div>
-    <DoctorSlotsModal :open="!!slotsFor" :doctor-id="slotsFor" @close="slotsFor = ''" />
+    <PageHeader
+      eyebrow="AVAILABILITY"
+      title="Doctor Schedules"
+      subtitle="Weekly clinic hours from GET /clinic/doctors/:doctorId/schedules."
+    >
+      <template #actions>
+        <button type="button" class="btn btn-ghost" :disabled="live.loading" @click="loadSchedules">
+          <RefreshCw :size="16" aria-hidden="true" /> Refresh
+        </button>
+      </template>
+    </PageHeader>
+
+    <p v-if="error" class="notice notice-error" role="alert">{{ error }}</p>
+
+    <section class="card" style="margin-bottom: 1rem;">
+      <label class="field" style="max-width: 360px;">
+        <span>Select Doctor</span>
+        <select v-model.number="selectedDoctorId" class="input">
+          <option v-for="d in live.doctors" :key="d.doctor_id" :value="d.doctor_id">
+            Dr. {{ d.first_name }} {{ d.last_name }} ({{ d.specialty_name }})
+          </option>
+        </select>
+      </label>
+    </section>
+
+    <section class="card">
+      <div class="table-wrap">
+        <table class="data">
+          <thead>
+            <tr>
+              <th>Day</th>
+              <th>Start Time</th>
+              <th>End Time</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="s in schedules" :key="s.schedule_id">
+              <td><strong>{{ DAYS[s.day_of_week] ?? `Day ${s.day_of_week}` }}</strong></td>
+              <td>{{ s.start_time }}</td>
+              <td>{{ s.end_time }}</td>
+              <td>
+                <span class="badge" :class="s.is_available ? 'badge-ok' : 'badge-off'">
+                  {{ s.is_available ? 'Available' : 'Unavailable' }}
+                </span>
+              </td>
+            </tr>
+            <tr v-if="!live.loading && schedules.length === 0">
+              <td colspan="4" class="muted center">No schedules configured for this doctor.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
   </div>
 </template>

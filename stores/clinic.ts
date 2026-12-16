@@ -10,6 +10,7 @@ import {
   setSessionToken, useClinicApi
 } from '~/services/clinic-api'
 import { createSeed } from '~/data/clinic'
+import { useLiveClinicStore } from '~/stores/liveClinic'
 import { SLOT_TIMES, clinicToday, fromISO, toMinutes } from '~/utils/schedule'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
@@ -157,6 +158,7 @@ export const useClinicStore = defineStore('clinic', () => {
     userEmail.value = ''
     sessionExpiresAt.value = null
     closeBooking()
+    useLiveClinicStore().clearAll()
   }
 
   // ---------- scheduling ----------

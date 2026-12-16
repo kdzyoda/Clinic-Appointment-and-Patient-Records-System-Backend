@@ -16,6 +16,86 @@ export interface LoginResponse {
   expiresIn: number
   user: AuthenticatedUser
 }
+
+// ---------- Backend Phase 2 Clinic DTOs & Records ----------
+export interface BackendSpecialty {
+  specialty_id: number
+  name: string
+  description: string | null
+}
+
+export interface BackendAppointmentStatus {
+  status_id: number
+  code: string
+  name: string
+  description: string | null
+}
+
+export interface BackendDoctor {
+  doctor_id: number
+  specialty_id: number
+  first_name: string
+  last_name: string
+  specialty_name: string
+}
+
+export interface BackendDoctorSchedule {
+  schedule_id: number
+  doctor_id: number
+  day_of_week: number
+  start_time: string
+  end_time: string
+  is_available: boolean
+}
+
+export interface BackendPatient {
+  patient_id: number
+  patient_number: string
+  first_name: string
+  last_name: string
+  date_of_birth: string
+  gender: string
+}
+
+export interface BackendPatientDetail extends BackendPatient {
+  phone: string | null
+  address: string | null
+}
+
+export interface CreatePatientPayload {
+  firstName: string
+  lastName: string
+  dateOfBirth: string
+  gender: string
+  phone?: string | null
+  address?: string | null
+}
+
+export type UpdatePatientPayload = Partial<CreatePatientPayload>
+
+export interface BackendAppointment {
+  appointment_id: number
+  patient_id: number
+  patient_number: string
+  patient_first_name: string
+  patient_last_name: string
+  doctor_id: number
+  doctor_first_name: string
+  doctor_last_name: string
+  scheduled_at: string
+  status_id: number
+  status_code: string
+  status_name: string
+}
+
+export interface CreateAppointmentPayload {
+  patientId: number
+  doctorId: number
+  scheduledAt: string
+  reason?: string | null
+}
+
+export type LifecycleAction = 'check-in' | 'cancel' | 'start' | 'no-show' | 'complete'
 export type AppointmentStatus = 'Confirmed' | 'Pending' | 'Completed' | 'Cancelled'
 export type SlotState = 'available' | 'booked' | 'no-office'
 export type DateStatus = 'available' | 'full' | 'no-office' | 'past'
