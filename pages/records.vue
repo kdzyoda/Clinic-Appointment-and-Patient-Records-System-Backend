@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { FileText, Lock, Pencil, Plus, RefreshCw, Trash2 } from '@lucide/vue'
+import { FileText, FlaskConical, Lock, Pencil, Plus, RefreshCw, Stethoscope, Trash2 } from '@lucide/vue'
 import { ApiError, useClinicApi } from '~/services/clinic-api'
 import { useClinicStore } from '~/stores/clinic'
 import { useLiveClinicStore } from '~/stores/liveClinic'
@@ -16,6 +16,17 @@ const saving = ref(false)
 const error = ref('')
 const signedDocId = ref('')
 const editingRxId = ref<number | null>(null)
+const noMedicationNeeded = ref(false)
+const selectedLabTest = ref('CBC (Complete Blood Count)')
+
+const LAB_TESTS = [
+  'CBC (Complete Blood Count)',
+  'Urinalysis',
+  'Drug Test',
+  'Fasting Blood Sugar (FBS)',
+  'Lipid Profile',
+  'Chest X-Ray'
+]
 
 const recordForm = reactive({
   diagnosis: '',
@@ -35,6 +46,32 @@ const rxForm = reactive({
 })
 
 const isFinalized = computed(() => Boolean(record.value?.finalized_at))
+
+function applyVisitPreset(type: 'consultation' | 'lab' | 'checkup') {
+  if (isFinalized.value) return
+  if (type === 'lab') {
+    noMedicationNeeded.value = true
+    recordForm.diagnosis = `N/A — Diagnostic / Lab Test (${selectedLabTest.value})`
+    recordForm.treatment = 'N/A (Diagnostic evaluation only)'
+    recordForm.notes = `Requested laboratory/diagnostic test: ${selectedLabTest.value}.`
+    recordForm.knownAllergies = recordForm.knownAllergies.trim() || 'N/A'
+    recordForm.prescriptionNotes = 'No medication prescribed (diagnostic test only).'
+  } else if (type === 'checkup') {
+    noMedicationNeeded.value = true
+    recordForm.diagnosis = 'N/A — Healthy / Routine Check-up'
+    recordForm.treatment = 'N/A (Routine wellness check-up)'
+    recordForm.notes = 'Routine check-up completed; vitals and findings within normal limits.'
+    recordForm.knownAllergies = recordForm.knownAllergies.trim() || 'N/A'
+    recordForm.prescriptionNotes = 'N/A (No medication required).'
+  } else {
+    noMedicationNeeded.value = false
+    if (recordForm.diagnosis.startsWith('N/A')) recordForm.diagnosis = ''
+    if (recordForm.treatment.startsWith('N/A')) recordForm.treatment = ''
+    if (recordForm.prescriptionNotes.startsWith('N/A') || recordForm.prescriptionNotes.startsWith('No medication')) {
+      recordForm.prescriptionNotes = ''
+    }
+  }
+}
 
 function syncForm(r: BackendMedicalRecord | null) {
   recordForm.diagnosis = r?.diagnosis ?? ''
@@ -65,6 +102,7 @@ async function loadRecord() {
   error.value = ''
   record.value = null
   prescriptions.value = []
+  noMedicationNeeded.value = false
   try {
     const api = useClinicApi()
     const r = await api.clinical.getMedicalRecord(selectedAppointmentId.value)
@@ -85,11 +123,11 @@ async function loadRecord() {
 
 function buildRecordPayload() {
   return {
-    diagnosis: recordForm.diagnosis.trim() || null,
-    treatment: recordForm.treatment.trim() || null,
+    diagnosis: recordForm.diagnosis.trim() || 'N/A',
+    treatment: recordForm.treatment.trim() || 'N/A',
     notes: recordForm.notes.trim() || null,
-    knownAllergies: recordForm.knownAllergies.trim() || null,
-    prescriptionNotes: recordForm.prescriptionNotes.trim() || null
+    knownAllergies: recordForm.knownAllergies.trim() || 'N/A',
+    prescriptionNotes: recordForm.prescriptionNotes.trim() || 'N/A'
   }
 }
 
@@ -129,7 +167,7 @@ async function finalizeRecord() {
   error.value = ''
   try {
     await useClinicApi().clinical.finalizeMedicalRecord(record.value.medical_record_id)
-    clinic.notify('success', 'Medical record finalized and locked.')
+    clinic.notify('success', 'Medical record finalized and locked. You may now Complete the appointment.')
     await loadRecord()
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : 'Unable to finalize medical record.'
@@ -239,7 +277,7 @@ onMounted(loadAppointments)
     <PageHeader
       eyebrow="CLINICAL RECORDS"
       title="Medical Records & Prescriptions"
-      subtitle="Assigned-doctor consultation documentation, finalization, and prescription PDFs."
+      subtitle="Assigned-doctor consultation documentation, diagnostic test notes, finalization, and prescription PDFs."
     >
       <template #actions>
         <button type="button" class="btn btn-ghost" :disabled="live.loading || loadingRecord" @click="loadAppointments">
@@ -251,29 +289,65 @@ onMounted(loadAppointments)
     <p v-if="error" class="notice notice-error" role="alert">{{ error }}</p>
 
     <section class="card" style="margin-bottom: 1rem;">
-      <label class="field" style="max-width: 480px;">
-        <span>Assigned Appointment</span>
-        <select v-model.number="selectedAppointmentId" class="input">
-          <option v-for="a in live.appointments" :key="a.appointment_id" :value="a.appointment_id">
-            #{{ a.appointment_id }} · {{ a.patient_last_name }}, {{ a.patient_first_name }} ({{ a.status_name }})
-          </option>
-        </select>
-      </label>
+      <div style="display: flex; gap: 1rem; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;">
+        <label class="field" style="flex: 1 1 320px; max-width: 480px;">
+          <span>Assigned Appointment</span>
+          <select v-model.number="selectedAppointmentId" class="input">
+            <option v-for="a in live.appointments" :key="a.appointment_id" :value="a.appointment_id">
+              #{{ a.appointment_id }} · {{ a.patient_last_name }}, {{ a.patient_first_name }} ({{ a.status_name }})
+            </option>
+          </select>
+        </label>
+
+        <div v-if="selectedAppointmentId && !isFinalized" style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+          <select v-model="selectedLabTest" class="input" style="max-width: 220px;" aria-label="Select lab or diagnostic test">
+            <option v-for="t in LAB_TESTS" :key="t" :value="t">{{ t }}</option>
+          </select>
+          <button type="button" class="btn btn-ghost" @click="applyVisitPreset('lab')">
+            <FlaskConical :size="15" aria-hidden="true" /> Lab / Test Only (N/A)
+          </button>
+          <button type="button" class="btn btn-ghost" @click="applyVisitPreset('checkup')">
+            <Stethoscope :size="15" aria-hidden="true" /> Routine Check-up (N/A)
+          </button>
+          <button type="button" class="btn btn-ghost" @click="applyVisitPreset('consultation')">
+            Consultation
+          </button>
+        </div>
+      </div>
     </section>
 
     <section v-if="selectedAppointmentId && !loadingRecord && !record" class="card">
       <header class="card-head">
         <div>
-          <h2>No Medical Record Yet</h2>
-          <p class="muted">Create a draft medical record for appointment #{{ selectedAppointmentId }}.</p>
+          <h2>New Consultation / Lab Record</h2>
+          <p class="muted">Create a draft medical record for appointment #{{ selectedAppointmentId }}. Blank fields default to N/A.</p>
         </div>
       </header>
-      <form class="stack" @submit.prevent="createDraft">
-        <label class="field"><span>Diagnosis</span><textarea v-model="recordForm.diagnosis" class="input" rows="2" /></label>
-        <label class="field"><span>Treatment</span><textarea v-model="recordForm.treatment" class="input" rows="2" /></label>
-        <label class="field"><span>Clinical Notes</span><textarea v-model="recordForm.notes" class="input" rows="2" /></label>
-        <label class="field"><span>Known Allergies</span><input v-model="recordForm.knownAllergies" class="input" /></label>
-        <label class="field"><span>Prescription Notes</span><input v-model="recordForm.prescriptionNotes" class="input" /></label>
+      <form class="stack" style="gap: 1rem;" @submit.prevent="createDraft">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem;">
+          <label class="field">
+            <span>Diagnosis</span>
+            <textarea v-model="recordForm.diagnosis" class="input" rows="3" placeholder="Enter diagnosis or N/A for lab test only" />
+          </label>
+          <label class="field">
+            <span>Treatment</span>
+            <textarea v-model="recordForm.treatment" class="input" rows="3" placeholder="Enter treatment plan or N/A" />
+          </label>
+        </div>
+        <label class="field">
+          <span>Clinical / Lab Notes</span>
+          <textarea v-model="recordForm.notes" class="input" rows="2" placeholder="e.g. CBC Test only, Drug Test, Vitals normal" />
+        </label>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem;">
+          <label class="field">
+            <span>Known Allergies</span>
+            <input v-model="recordForm.knownAllergies" class="input" placeholder="e.g. Penicillin, or N/A" />
+          </label>
+          <label class="field">
+            <span>Prescription Notes</span>
+            <input v-model="recordForm.prescriptionNotes" class="input" placeholder="e.g. Take after meals, or No medication prescribed" />
+          </label>
+        </div>
         <div>
           <button type="submit" class="btn btn-primary" :disabled="saving">
             <Plus :size="16" aria-hidden="true" /> {{ saving ? 'Creating...' : 'Create draft medical record' }}
@@ -288,7 +362,7 @@ onMounted(loadAppointments)
           <div>
             <h2>Medical Record #{{ record.medical_record_id }}</h2>
             <p class="muted">
-              Status: <strong>{{ isFinalized ? 'Finalized (locked)' : 'Draft' }}</strong>
+              Status: <span class="badge" :class="isFinalized ? 'badge-ok' : ''">{{ isFinalized ? 'Finalized (locked)' : 'Draft' }}</span>
             </p>
           </div>
           <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
@@ -296,17 +370,21 @@ onMounted(loadAppointments)
               <FileText :size="16" aria-hidden="true" /> Preview Prescription PDF
             </button>
             <button v-if="!isFinalized" type="button" class="btn btn-primary" :disabled="saving" @click="finalizeRecord">
-              <Lock :size="16" aria-hidden="true" /> Finalize & Lock
+              <Lock :size="16" aria-hidden="true" /> Finalize &amp; Lock
             </button>
           </div>
         </header>
 
-        <form class="stack" @submit.prevent="saveDraft">
-          <label class="field"><span>Diagnosis</span><textarea v-model="recordForm.diagnosis" class="input" rows="2" :disabled="isFinalized" /></label>
-          <label class="field"><span>Treatment</span><textarea v-model="recordForm.treatment" class="input" rows="2" :disabled="isFinalized" /></label>
-          <label class="field"><span>Clinical Notes</span><textarea v-model="recordForm.notes" class="input" rows="2" :disabled="isFinalized" /></label>
-          <label class="field"><span>Known Allergies</span><input v-model="recordForm.knownAllergies" class="input" :disabled="isFinalized" /></label>
-          <label class="field"><span>Prescription Notes</span><input v-model="recordForm.prescriptionNotes" class="input" :disabled="isFinalized" /></label>
+        <form class="stack" style="gap: 1rem;" @submit.prevent="saveDraft">
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem;">
+            <label class="field"><span>Diagnosis</span><textarea v-model="recordForm.diagnosis" class="input" rows="3" :disabled="isFinalized" /></label>
+            <label class="field"><span>Treatment</span><textarea v-model="recordForm.treatment" class="input" rows="3" :disabled="isFinalized" /></label>
+          </div>
+          <label class="field"><span>Clinical / Lab Notes</span><textarea v-model="recordForm.notes" class="input" rows="2" :disabled="isFinalized" /></label>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem;">
+            <label class="field"><span>Known Allergies</span><input v-model="recordForm.knownAllergies" class="input" :disabled="isFinalized" /></label>
+            <label class="field"><span>Prescription Notes</span><input v-model="recordForm.prescriptionNotes" class="input" :disabled="isFinalized" /></label>
+          </div>
           <div v-if="!isFinalized">
             <button type="submit" class="btn btn-primary" :disabled="saving">
               {{ saving ? 'Saving...' : 'Save draft changes' }}
@@ -319,8 +397,12 @@ onMounted(loadAppointments)
         <header class="card-head">
           <div>
             <h2>Prescription Items ({{ prescriptions.length }})</h2>
-            <p class="muted">Managed via /clinical/medical-records/{{ record.medical_record_id }}/prescriptions</p>
+            <p class="muted">Optional for lab/diagnostic tests; required when prescribing medication.</p>
           </div>
+          <label v-if="!isFinalized && prescriptions.length === 0" class="check" style="font-size: 0.85rem;">
+            <input v-model="noMedicationNeeded" type="checkbox" />
+            No medication prescribed (Lab / Check-up only)
+          </label>
         </header>
 
         <div class="table-wrap">
@@ -352,21 +434,23 @@ onMounted(loadAppointments)
                 </td>
               </tr>
               <tr v-if="prescriptions.length === 0">
-                <td colspan="6" class="muted center">No prescription items added yet.</td>
+                <td colspan="6" class="muted center">
+                  {{ noMedicationNeeded ? 'No medication prescribed (diagnostic test / routine check-up only).' : 'No prescription items added yet.' }}
+                </td>
               </tr>
             </tbody>
           </table>
         </div>
 
-        <form v-if="!isFinalized" class="stack" style="margin-top: 1rem;" @submit.prevent="savePrescription">
+        <form v-if="!isFinalized && !noMedicationNeeded" class="stack" style="margin-top: 1rem; gap: 0.75rem;" @submit.prevent="savePrescription">
           <h3>{{ editingRxId ? `Edit Prescription #${editingRxId}` : 'Add Prescription Item' }}</h3>
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem;">
-            <label class="field"><span>Medication</span><input v-model="rxForm.medicationName" class="input" required maxlength="255" /></label>
-            <label class="field"><span>Dosage</span><input v-model="rxForm.dosage" class="input" required maxlength="255" /></label>
-            <label class="field"><span>Frequency</span><input v-model="rxForm.frequency" class="input" required maxlength="255" /></label>
-            <label class="field"><span>Duration</span><input v-model="rxForm.duration" class="input" required maxlength="255" /></label>
-            <label class="field"><span>Quantity (opt.)</span><input v-model="rxForm.quantity" class="input" maxlength="100" /></label>
-            <label class="field"><span>Instructions (opt.)</span><input v-model="rxForm.instructions" class="input" maxlength="2000" /></label>
+            <label class="field"><span>Medication</span><input v-model="rxForm.medicationName" class="input" placeholder="e.g. Amoxicillin" required maxlength="255" /></label>
+            <label class="field"><span>Dosage</span><input v-model="rxForm.dosage" class="input" placeholder="e.g. 500mg" required maxlength="255" /></label>
+            <label class="field"><span>Frequency</span><input v-model="rxForm.frequency" class="input" placeholder="e.g. 3x daily" required maxlength="255" /></label>
+            <label class="field"><span>Duration</span><input v-model="rxForm.duration" class="input" placeholder="e.g. 7 days" required maxlength="255" /></label>
+            <label class="field"><span>Quantity (opt.)</span><input v-model="rxForm.quantity" class="input" placeholder="e.g. 21 capsules" maxlength="100" /></label>
+            <label class="field"><span>Instructions (opt.)</span><input v-model="rxForm.instructions" class="input" placeholder="e.g. Take after meals" maxlength="2000" /></label>
           </div>
           <div style="display: flex; gap: 0.5rem;">
             <button type="submit" class="btn btn-primary" :disabled="saving">

@@ -14,6 +14,15 @@ const saving = ref(false)
 const isReceptionist = computed(() => clinic.role === 'Receptionist')
 const isDoctor = computed(() => clinic.role === 'Doctor')
 
+const REASON_PRESETS = [
+  'General Consultation',
+  'Follow-up Check-up',
+  'CBC (Complete Blood Count)',
+  'Urinalysis',
+  'Drug Test',
+  'Annual Physical / Medical Cert'
+]
+
 const bookForm = reactive({
   patientId: 0,
   doctorId: 0,
@@ -165,19 +174,71 @@ onMounted(load)
               </td>
               <td>Dr. {{ a.doctor_first_name }} {{ a.doctor_last_name }}</td>
               <td><span class="badge">{{ a.status_name }}</span></td>
-              <td style="display: flex; flex-wrap: wrap; gap: 0.4rem;">
+              <td style="display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center;">
                 <template v-if="isReceptionist">
-                  <button type="button" class="btn btn-ghost" @click="runAction(a.appointment_id, 'check-in')">Check in</button>
-                  <button type="button" class="btn btn-ghost" @click="openReschedule(a)">
+                  <button
+                    v-if="a.status_code === 'scheduled'"
+                    type="button"
+                    class="btn btn-primary"
+                    @click="runAction(a.appointment_id, 'check-in')"
+                  >
+                    Check in
+                  </button>
+                  <button
+                    v-if="a.status_code === 'scheduled' || a.status_code === 'checked_in'"
+                    type="button"
+                    class="btn btn-ghost"
+                    @click="openReschedule(a)"
+                  >
                     <CalendarClock :size="14" aria-hidden="true" /> Reschedule
                   </button>
-                  <button type="button" class="btn btn-ghost" @click="runAction(a.appointment_id, 'cancel')">Cancel</button>
+                  <button
+                    v-if="a.status_code === 'scheduled' || a.status_code === 'checked_in'"
+                    type="button"
+                    class="btn btn-ghost"
+                    @click="runAction(a.appointment_id, 'cancel')"
+                  >
+                    Cancel
+                  </button>
+                  <span v-if="!['scheduled', 'checked_in'].includes(a.status_code)" class="muted small">
+                    {{ a.status_name }}
+                  </span>
                 </template>
                 <template v-if="isDoctor">
-                  <button type="button" class="btn btn-ghost" @click="runAction(a.appointment_id, 'start')">Start</button>
-                  <NuxtLink :to="`/records?appointmentId=${a.appointment_id}`" class="btn btn-primary">Record &amp; Rx</NuxtLink>
-                  <button type="button" class="btn btn-ghost" @click="runAction(a.appointment_id, 'complete')">Complete</button>
-                  <button type="button" class="btn btn-ghost" @click="runAction(a.appointment_id, 'no-show')">No-show</button>
+                  <button
+                    v-if="a.status_code === 'scheduled' || a.status_code === 'checked_in'"
+                    type="button"
+                    class="btn btn-primary"
+                    @click="runAction(a.appointment_id, 'start')"
+                  >
+                    Start
+                  </button>
+                  <NuxtLink
+                    v-if="a.status_code === 'in_progress' || a.status_code === 'completed'"
+                    :to="`/records?appointmentId=${a.appointment_id}`"
+                    class="btn btn-primary"
+                  >
+                    Record &amp; Rx
+                  </NuxtLink>
+                  <button
+                    v-if="a.status_code === 'in_progress'"
+                    type="button"
+                    class="btn btn-ghost"
+                    @click="runAction(a.appointment_id, 'complete')"
+                  >
+                    Complete
+                  </button>
+                  <button
+                    v-if="a.status_code === 'scheduled' || a.status_code === 'checked_in'"
+                    type="button"
+                    class="btn btn-ghost"
+                    @click="runAction(a.appointment_id, 'no-show')"
+                  >
+                    No-show
+                  </button>
+                  <span v-if="a.status_code === 'cancelled' || a.status_code === 'no_show'" class="muted small">
+                    {{ a.status_name }}
+                  </span>
                 </template>
               </td>
             </tr>
@@ -223,10 +284,22 @@ onMounted(load)
           <span>Time (Asia/Manila)</span>
           <input v-model="bookForm.time" class="input" type="time" required />
         </label>
-        <label class="field">
-          <span>Reason (optional)</span>
-          <input v-model="bookForm.reason" class="input" maxlength="1000" />
-        </label>
+        <div class="field">
+          <span>Visit Purpose / Test Type (quick select or type custom)</span>
+          <div style="display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.4rem;">
+            <button
+              v-for="preset in REASON_PRESETS"
+              :key="preset"
+              type="button"
+              class="btn btn-ghost"
+              style="padding: 0.25rem 0.6rem; font-size: 0.78rem;"
+              @click="bookForm.reason = preset"
+            >
+              {{ preset }}
+            </button>
+          </div>
+          <input v-model="bookForm.reason" class="input" placeholder="e.g. CBC Test, Consultation, Check-up" maxlength="1000" />
+        </div>
         <div style="display: flex; justify-content: flex-end; gap: 0.5rem;">
           <button type="button" class="btn btn-ghost" @click="bookOpen = false">Cancel</button>
           <button type="submit" class="btn btn-primary" :disabled="saving">
